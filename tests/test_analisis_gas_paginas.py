@@ -97,11 +97,54 @@ class Tablas(unittest.TestCase):
         self.assertEqual(len(tabla), 3)                              # sin la de TTF
         self.assertIn("Ranking periodo", tabla.columns)
 
+    def test_porcentajes_de_fracciones(self):
+        """Las variaciones del motor son fracciones: −0,0952 se ve «−9,52 %» (no «−0,10 %»)."""
+        import numeros
+        self.assertEqual(pg.pct(-0.0952), numeros.porcentaje(-9.52, 2, signo=True))
+        self.assertIn("9,52", pg.pct(-0.0952))
+        self.assertEqual(pg.FORMATOS_COMPARATIVA["Variación (%)"](0.2), pg.pct(0.2))
+
     def test_parametros(self):
         tablas = pg.tablas_regulados(self.e.regulados)
         self.assertEqual(set(tablas), {"Peajes y cargos", "Cuotas GTS y CNMC", "Impuestos",
                                        "Fuentes"})
         self.assertEqual(len(tablas["Peajes y cargos"]), 13 * len(self.e.regulados["anios_gas"]))
+
+
+class Informes(unittest.TestCase):
+    def test_pdf_y_excel(self):
+        import io
+        import fitz
+        import openpyxl
+        from analisis_gas import informes
+        e = estudio_con_ofertas()
+        res = mo.calcular(e)
+        pdf = informes.pdf(e, res, "REF", {"nombre": "Técnico", "email": "t@example.com"})
+        with fitz.open(stream=pdf, filetype="pdf") as d:
+            texto = "".join(p.get_text() for p in d)
+            self.assertEqual(len(d), 4)
+        for trozo in ("RELACIÓN DE PUNTOS DE SUMINISTRO", "PRECIO INDEXADO",
+                      "EVOLUCIÓN DEL COSTE MENSUAL", "CONDICIONES DE LAS OFERTAS", "Técnico"):
+            self.assertIn(trozo, texto)
+        self.assertNotIn("OTRA", texto)                      # la de TTF no se calcula
+        wb = openpyxl.load_workbook(io.BytesIO(informes.excel(e, res, "REF")))
+        self.assertEqual(wb.sheetnames[:5], ["Resumen", "Suministros", "Contrato actual",
+                                             "Precios ofertas", "Coste por suministro"])
+        self.assertEqual(sum(n.startswith("Oferta ") for n in wb.sheetnames), 3)
+        # en cada hoja de oferta, la suma de los suministros es el coste del año 1
+        r = res["ofertas"][0]
+        ws = wb["Oferta 1"]
+        total_col = [c.value for c in ws[4]].index("Total año 1 (€)") + 1
+        suma = sum(ws.cell(f, total_col).value for f in range(5, 5 + len(e.suministros)))
+        self.assertAlmostEqual(suma, r["total"], places=4)
+
+    def test_sin_ofertas(self):
+        from analisis_gas import informes
+        e = estudio_con_ofertas()
+        e.ofertas = []
+        res = mo.calcular(e)
+        self.assertTrue(informes.pdf(e, res).startswith(b"%PDF"))
+        self.assertTrue(informes.excel(e, res))
 
 
 class Recorrido(unittest.TestCase):
@@ -136,12 +179,17 @@ class Recorrido(unittest.TestCase):
             self.assertFalse(at.exception, at.exception)
             self.assertTrue(any("aviso de prueba" in w.value for w in at.warning))
             self.assertTrue(any("TTF" in w.value for w in at.warning))     # control
+            boton = next(b for b in at.button if b.label.startswith("Preparar informes"))
+            boton.click().run()
+            self.assertFalse(at.exception, at.exception)
+            self.assertTrue(at.session_state.ag_pdf.startswith(b"%PDF"))
             boton = next(b for b in at.button if b.label.startswith("Guardar el análisis"))
             boton.click().run()
             self.assertFalse(at.exception, at.exception)
             self.assertTrue(any("guardado con el nº" in s.value for s in at.success))
         guardados = almacen.listar_analisis()
-        self.assertEqual([(a["producto"], a["ofertas"]) for a in guardados], [("gas", 4)])
+        self.assertEqual([(a["producto"], a["ofertas"], a["hay_excel"], a["hay_pdf"])
+                          for a in guardados], [("gas", 4, 1, 1)])
         self.assertEqual(almacen.contactos_comercializadoras()["REPSOL"]["email"],
                          "ana@example.com")
 

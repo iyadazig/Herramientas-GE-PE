@@ -206,8 +206,7 @@ pago. La factura y la curva no salen del PC.
   - Pruebas: `tests/test_analisis_calculo.py` (una rama de fórmula por caso, duraciones de 6,
     18, 33 y 60 meses), `test_apuntamientos.py`, `test_analisis_parametros.py`,
     `test_analisis_paginas.py` (tablas y recorrido completo con AppTest), con datos ficticios.
-- **Análisis de ofertas de gas** (`analisis_gas/`; plan en `PLAN_ESTUDIOS_GAS.md`, falta la
-  fase 5: informes PDF y Excel). Especificación: `..\Plantilla_estudios_gas`
+- **Análisis de ofertas de gas** (`analisis_gas/`; plan en `PLAN_ESTUDIOS_GAS.md`). Especificación: `..\Plantilla_estudios_gas`
   (plantilla Excel v8 y `motor_gas.py`).
   - `motor.py`: copia de `motor_gas.py` con **duración libre** (ventanas de 12 meses hasta la
     duración, la última cortada; media anual del periodo = total × 12 / meses; años sin precio
@@ -232,6 +231,16 @@ pago. La factura y la curva no salen del PC.
     del coste mensual, coste por suministro, detalle mensual, escenarios) y guardar (estado,
     adjudicar, versión nueva). Sesión con claves `ag_`; empezar uno de gas quita el de
     electricidad y al revés. Pruebas: `tests/test_analisis_gas_paginas.py` (tablas y AppTest).
+  - `informes.py`: PDF para el cliente sobre el papel de GE&PE (A4 apaisado, piezas de
+    `analisis_ofertas.informe_pdf`): relación de suministros y consumo mensual, resumen de fijas e
+    indexadas en una tabla (año 1 y periodo), evolución del coste mensual, coste por suministro y
+    condiciones; y Excel de resultados en valores (Resumen, Suministros, Contrato actual, Precios
+    ofertas, Coste por suministro, una hoja por oferta, Coste mensual y Parámetros). Se preparan en
+    «8. Guardar» y se guardan con el análisis. `parametros.py`: tablas de «Parámetros utilizados»
+    sin Streamlit. Las variaciones del motor son fracciones: en pantalla, `paginas.pct`.
+  - Datos de ejemplo (ficticios): `python -m herramientas.datos_ejemplo --carpeta CARPETA` guarda
+    una solicitud completa de electricidad y otra de gas y un análisis de cada una con informes
+    (pide `--forzar` si la carpeta es la de datos por defecto).
   - Mismas tablas que electricidad con la columna `producto` (`analisis_ofertas`,
     `catalogo_ofertas`; lo antiguo es «electricidad»; no cambia al actualizar). Las páginas de
     electricidad solo listan y cargan lo de electricidad.

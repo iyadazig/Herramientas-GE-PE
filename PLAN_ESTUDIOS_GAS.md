@@ -109,7 +109,7 @@ Potencia y reactiva son solo de electricidad y no llevan selector.
 - Formato español (`estilo.tabla_es`, `estilo.casilla_decimal`), descargas con `estilo.boton_descarga`, borrar solo
   lo propio con `estilo.borrar_mios`, textos nuevos de Streamlit en `estilo.TRADUCCIONES`.
 
-### Fase 5 · Informes
+### Fase 5 · Informes (hecha)
 - **PDF** sobre el papel de GE&PE (`assets/papel_*`), como el de electricidad: resumen de fijas e indexadas,
   relación de suministros (o ficha en monopunto con su perfil mensual), coste por suministro, gráfica del coste
   mensual, condiciones de las ofertas y quién lo ha hecho.

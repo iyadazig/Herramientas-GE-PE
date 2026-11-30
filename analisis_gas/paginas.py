@@ -15,6 +15,7 @@ Los informes PDF y Excel, en la fase 5 de PLAN_ESTUDIOS_GAS.md.
 """
 
 import datetime as dt
+import re
 
 import altair as alt
 import pandas as pd
@@ -27,6 +28,7 @@ import estilo
 import numeros
 from analisis_gas import catalogo as cat
 from analisis_gas import modelo as mo
+from analisis_gas import parametros as parametros_gas
 from analisis_gas import motor
 from analisis_gas import resultados as rs
 from analisis_gas import servicio as sv
@@ -160,8 +162,8 @@ def aplicar_suministros(e: mo.EstudioGas, df: pd.DataFrame) -> list:
         s.telemedida = bool(f["Telemedida"])
         s.qd = _n(f["Qd (kWh/día)"], 0.0)
         s.uso_ieh = f["Impuesto (IEH)"] or "General"
-        pct = _n(f["% del consumo con ese tipo"])
-        s.pct_ieh = None if pct is None else min(100.0, max(0.0, pct)) / 100
+        en_pct = _n(f["% del consumo con ese tipo"])
+        s.pct_ieh = None if en_pct is None else min(100.0, max(0.0, en_pct)) / 100
         s.alquiler_mes = _n(f["Alquiler (€/mes)"], 0.0)
     return avisos
 
@@ -284,11 +286,16 @@ def tabla_comparativa(filas: list) -> pd.DataFrame:
         "Ranking periodo": f["ranking_periodo"]} for f in filas])
 
 
+def pct(v, decimales: int = 2) -> str:
+    """Fracción (−0,0952) → «−9,52 %» (numeros.porcentaje espera el número ya en %)."""
+    return numeros.porcentaje(None if v is None else v * 100, decimales, signo=True)
+
+
 FORMATOS_COMPARATIVA = {
     "Año 1 (€)": 0, "Actual año 1 (€)": 0, "€/MWh": 2, "Variación (€)": 0,
-    "Variación (%)": lambda v: numeros.porcentaje(v, 2, signo=True),
+    "Variación (%)": pct,
     "Media anual del periodo (€)": 0, "Actual en el periodo (€/año)": 0,
-    "Diferencia periodo (%)": lambda v: numeros.porcentaje(v, 2, signo=True)}
+    "Diferencia periodo (%)": pct}
 
 
 # =================================================================== sesión
@@ -674,7 +681,7 @@ def _resultados(e: mo.EstudioGas, res: dict) -> list:
     for col, tipo in ((c2, "Fija"), (c3, "Indexada")):
         m = mejores[tipo]
         col.metric(f"Mejor {tipo.lower()}", f"{m['oferta']} · {m['duracion']} m" if m else "—",
-                   (numeros.porcentaje(m["variacion_pct"], 2, signo=True) if m else None),
+                   (pct(m["variacion_pct"]) if m else None),
                    delta_color="inverse")
     if not filas:
         st.info("Aún no hay ofertas que se puedan calcular.")
@@ -712,20 +719,52 @@ def _resultados(e: mo.EstudioGas, res: dict) -> list:
         filas_esc = []
         for x in rs.escenarios(e):
             for f in x["filas"]:
-                filas_esc.append({"MIBGAS": numeros.porcentaje(x["variacion"], 0, signo=True),
+                filas_esc.append({"MIBGAS": pct(x["variacion"], 0),
                                   "Oferta": f"{f['oferta']} ({f['duracion']} m)",
                                   "Año 1 (€)": f["anio1"], "Variación (%)": f["variacion_pct"]})
         estilo.tabla_es(pd.DataFrame(filas_esc), hide_index=True, use_container_width=True,
-                        formatos={"Año 1 (€)": 0, "Variación (%)": lambda v:
-                                  numeros.porcentaje(v, 2, signo=True)})
+                        formatos={"Año 1 (€)": 0, "Variación (%)": pct})
     return filas
+
+
+def _nombre_fichero(e: mo.EstudioGas, ref: str) -> str:
+    return re.sub(r"[^\w-]", "_", ref or e.cliente or "analisis")[:40]
+
+
+def _informes(e: mo.EstudioGas, res: dict, ref: str):
+    """Informe PDF para el cliente y Excel de resultados (se guardan con el análisis)."""
+    from analisis_gas import informes
+    from analisis_ofertas import informe_pdf
+    calculadas = [r["objeto"] for r in res["ofertas"]]
+    grafica = st.multiselect(
+        "Ofertas de la gráfica de coste mensual (PDF)", list(range(len(calculadas))),
+        default=list(range(len(calculadas))), key=f"ag_inf_graf_{len(calculadas)}_{_v()}",
+        format_func=lambda i: f"{calculadas[i].nombre} · {calculadas[i].duracion_meses} M",
+        help="Una línea por oferta y otra del contrato actual. Vacío: todas.")
+    if st.button("Preparar informes (Excel y PDF)", disabled=not res["ofertas"],
+                 key="ag_preparar_inf"):
+        with st.spinner("Generando…"):
+            tecnico = informe_pdf.tecnico_de(ap._usuario())
+            st.session_state.ag_excel = informes.excel(e, res, ref, tecnico)
+            st.session_state.ag_pdf = informes.pdf(e, res, ref, tecnico,
+                                                   [calculadas[i] for i in grafica] or None)
+    if st.session_state.get("ag_excel"):
+        nombre = _nombre_fichero(e, ref)
+        c1, c2 = st.columns(2)
+        estilo.boton_descarga(MODULO, c1, "Informe PDF", st.session_state.ag_pdf,
+                              f"estudio_gas_{nombre}.pdf", "application/pdf", type="primary",
+                              key="ag_desc_pdf")
+        estilo.boton_descarga(MODULO, c2, "Excel de resultados", st.session_state.ag_excel,
+                              f"estudio_gas_{nombre}.xlsx", XLSX, key="ag_desc_xlsx")
+        st.caption("Se guardan con el análisis. Si cambias algo, vuelve a prepararlos.")
 
 
 def _guardar(e: mo.EstudioGas, res: dict, filas: list):
     estilo.seccion(8, "Guardar")
-    st.caption("Informes PDF y Excel del análisis de gas: en preparación.")
     ref = ap._txt(st, "Referencia del estudio", st.session_state.get("ag_ref", ""), "ag_ref_txt")
     st.session_state.ag_ref = ref
+    _informes(e, res, ref)
+    st.markdown("#### Guardar")
     estado = st.selectbox("Estado", sv_elec.ESTADOS, key="ag_estado_sel",
                           index=sv_elec.ESTADOS.index(st.session_state.get("ag_estado",
                                                                            "En curso")))
@@ -761,9 +800,13 @@ def _guardar(e: mo.EstudioGas, res: dict, filas: list):
             except Exception:                               # noqa: BLE001
                 pass
         if id_actual:
-            almacen.actualizar_analisis(id_actual, ap._usuario(), resumen, sv.datos(e, ref))
+            almacen.actualizar_analisis(id_actual, ap._usuario(), resumen, sv.datos(e, ref),
+                                        excel=st.session_state.get("ag_excel"),
+                                        pdf=st.session_state.get("ag_pdf"))
         else:
-            id_actual = almacen.guardar_analisis(ap._usuario(), resumen, sv.datos(e, ref))
+            id_actual = almacen.guardar_analisis(ap._usuario(), resumen, sv.datos(e, ref),
+                                                 excel=st.session_state.get("ag_excel"),
+                                                 pdf=st.session_state.get("ag_pdf"))
             st.session_state.ag_id = id_actual
         st.session_state.ag_estado = estado
         if adjudicada and e.id_solicitud:
@@ -819,6 +862,13 @@ def detalle_guardado(an: dict, pagina_formulario=None):
             st.dataframe(pd.DataFrame(contactos), hide_index=True, use_container_width=True)
     with st.expander("Parámetros utilizados (congelados con el análisis)"):
         _tablas_parametros(e.regulados, e.mercado, e.curva())
+    b1, b2 = st.columns(2)
+    estilo.boton_descarga(MODULO, b1, "Informe PDF", an.get("pdf") or b"",
+                          f"estudio_gas_{an['id']}.pdf", "application/pdf",
+                          disabled=not an.get("pdf"), key="ag_g_pdf")
+    estilo.boton_descarga(MODULO, b2, "Excel de resultados", an.get("excel") or b"",
+                          f"estudio_gas_{an['id']}.xlsx", XLSX, disabled=not an.get("excel"),
+                          key="ag_g_xlsx")
     if st.button("Cargar en «Nuevo análisis»", type="primary", key="ag_cargar_guardado"):
         cargar_analisis(an["id"])
         if pagina_formulario is not None:
@@ -827,37 +877,13 @@ def detalle_guardado(an: dict, pagina_formulario=None):
 
 
 # =================================================================== parámetros
-def tablas_regulados(par: dict) -> dict:
-    """Tablas de «Parámetros utilizados» con regulados en el formato del motor."""
-    peajes, cuotas = [], []
-    for ag, d in sorted((par.get("anios_gas") or {}).items()):
-        cuotas.append({"Año de gas": int(ag), "Periodo": drg.periodo_anio_gas(int(ag)),
-                       "Cuota GTS": d.get("cuota_gts"), "Tasa CNMC": d.get("tasa_cnmc")})
-        for t in motor.TARIFAS:
-            for modo in drg.MODOS:
-                bloque = (d.get("tarifas") or {}).get(t, {}).get(modo)
-                if bloque:
-                    peajes.append({"Año de gas": int(ag), "Tarifa": t, "Modo": drg.MODOS[modo],
-                                   **{f"{n} ({drg.unidad(modo, c)})": bloque.get(c)
-                                      for c, n in drg.CONCEPTOS}})
-    gen = pd.DataFrame([{"Concepto": n, "Valor": par.get(c), "Unidad": u}
-                        for c, n, u in drg.GENERALES])
-    fuentes = pd.DataFrame({"Fuente": par.get("fuentes") or []})
-    return {"Peajes y cargos": pd.DataFrame(peajes), "Cuotas GTS y CNMC": pd.DataFrame(cuotas),
-            "Impuestos": gen, "Fuentes": fuentes}
-
-
-def tabla_curva(mercado: dict, curva: dict = None) -> pd.DataFrame:
-    curva = curva or {}
-    return pd.DataFrame([{"Mes": f"{f['mes']:02d}/{f['anio']}", "Contrato": f.get("contrato"),
-                          "MIBGAS (€/MWh)": curva.get((f["anio"], f["mes"]), f.get("precio")),
-                          "Aviso": f.get("aviso") or ""}
-                         for f in (mercado or {}).get("meses") or []])
+# las tablas, en analisis_gas/parametros.py (sin Streamlit; también las usan los informes)
+tablas_regulados = parametros_gas.tablas_regulados
+tabla_curva = parametros_gas.tabla_curva
 
 
 def _tablas_parametros(par: dict, mercado: dict, curva: dict = None, clave: str = "ag_par"):
-    tablas = tablas_regulados(par)
-    tablas["Curva MIBGAS (OMIP)"] = tabla_curva(mercado, curva)
+    tablas = parametros_gas.tablas(par, mercado, curva)
     for pestaña, (nombre, df) in zip(st.tabs(list(tablas)), tablas.items()):
         with pestaña:
             if nombre == "Curva MIBGAS (OMIP)" and (mercado or {}).get("sesion_omip"):
