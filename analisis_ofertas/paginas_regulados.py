@@ -107,6 +107,12 @@ def _origen(d: dict, info: dict) -> str:
 
 
 def pagina_datos_regulados():
+    producto = st.radio("Producto", ["Electricidad", "Gas natural"], horizontal=True,
+                        key="dr_producto")
+    if producto == "Gas natural":
+        from analisis_gas.paginas_regulados import seccion_regulados_gas
+        seccion_regulados_gas()
+        return
     st.markdown("Peajes y cargos de todas las tarifas, pagos por capacidad, pérdidas, SRAD, "
                 "impuestos, FNEE, pagos al operador del sistema y del mercado, y los parámetros "
                 "con que se estima el precio de mercado. Los usan el **análisis de ofertas** y el "

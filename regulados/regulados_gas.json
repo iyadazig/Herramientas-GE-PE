@@ -1,0 +1,143 @@
+{
+  "version": 8,
+  "descripcion": "Parámetros regulados del gas natural canalizado (P ≤ 4 bar) por año de gas (1-oct a 30-sep). Un año que falta usa el último anterior publicado. 'cliente' = €/cliente/año (sin telemedida, RL.1–RL.6); 'capacidad' = €/(kWh/día)/año × Qd (telemedida y RL.7). Los TV en €/kWh.",
+  "anio_gas_base": 2027,
+  "ieh_general": 0.00234,
+  "ieh_profesional": 0.00054,
+  "iva": 0.21,
+  "fuentes": {
+    "peajes": "Res. CNMC 27-may-2025 (BOE-A-2025-11064) prorrogada para 2027 por Res. CNMC 2-jun-2026 (BOE-A-2026-12173), otros costes de regasificación = 0. Por cliente: ap. 1.2 a) y 2.1; por capacidad: salida nacional 1.2 (0,091488) y redes locales 2.2",
+    "cargos": "Orden TED/1149/2026 (BOE-A-2026-22792), anexo I.d, desde 1-nov-2026",
+    "cuota_gts": "Res. CNMC 18-sep-2026 (BOE-A-2026-19691)",
+    "tasa_cnmc": "Orden TED/1149/2026, art. 2.3",
+    "ieh": "Ley 38/1992, art. 50, epígrafes 1.10.1 (0,65 €/GJ) y 1.10.2 (0,15 €/GJ); sin rebaja vigente (RDL 25/2026)"
+  },
+  "anios_gas": {
+    "2027": {
+      "cuota_gts": 0.01324,
+      "tasa_cnmc": 0.0014,
+      "publicado": true,
+      "tarifas": {
+        "RL.1": {
+          "consumo_min": 0,
+          "consumo_max": 5000,
+          "cliente": {
+            "salida_tf": 1.518478,
+            "redes_locales_tf": 23.895429,
+            "redes_locales_tv": 0.01524,
+            "otros_regas": 0,
+            "cargo": 0.19
+          },
+          "capacidad": {
+            "salida_tf": 0.091488,
+            "redes_locales_tf": 3.310684,
+            "redes_locales_tv": 0.002019,
+            "otros_regas": 0,
+            "cargo": 0.011055
+          }
+        },
+        "RL.2": {
+          "consumo_min": 5000,
+          "consumo_max": 15000,
+          "cliente": {
+            "salida_tf": 5.326102,
+            "redes_locales_tf": 64.732693,
+            "redes_locales_tv": 0.013172,
+            "otros_regas": 0,
+            "cargo": 0.35
+          },
+          "capacidad": {
+            "salida_tf": 0.091488,
+            "redes_locales_tf": 2.503728,
+            "redes_locales_tv": 0.002019,
+            "otros_regas": 0,
+            "cargo": 0.005709
+          }
+        },
+        "RL.3": {
+          "consumo_min": 15000,
+          "consumo_max": 50000,
+          "cliente": {
+            "salida_tf": 13.012555,
+            "redes_locales_tf": 176.302005,
+            "redes_locales_tv": 0.009782,
+            "otros_regas": 0,
+            "cargo": 0.72
+          },
+          "capacidad": {
+            "salida_tf": 0.091488,
+            "redes_locales_tf": 2.313687,
+            "redes_locales_tv": 0.002018,
+            "otros_regas": 0,
+            "cargo": 0.004488
+          }
+        },
+        "RL.4": {
+          "consumo_min": 50000,
+          "consumo_max": 300000,
+          "cliente": {
+            "salida_tf": 76.624284,
+            "redes_locales_tf": 430.268266,
+            "redes_locales_tv": 0.012887,
+            "otros_regas": 0,
+            "cargo": 3.25
+          },
+          "capacidad": {
+            "salida_tf": 0.091488,
+            "redes_locales_tf": 2.185936,
+            "redes_locales_tv": 0.002004,
+            "otros_regas": 0,
+            "cargo": 0.003863
+          }
+        },
+        "RL.5": {
+          "consumo_min": 300000,
+          "consumo_max": 1500000,
+          "cliente": {
+            "salida_tf": 411.48449,
+            "redes_locales_tf": 2430.792077,
+            "redes_locales_tv": 0.012825,
+            "otros_regas": 0,
+            "cargo": 16.42
+          },
+          "capacidad": {
+            "salida_tf": 0.091488,
+            "redes_locales_tf": 2.089304,
+            "redes_locales_tv": 0.001936,
+            "otros_regas": 0,
+            "cargo": 0.003744
+          }
+        },
+        "RL.6": {
+          "consumo_min": 1500000,
+          "consumo_max": 5000000,
+          "cliente": {
+            "salida_tf": 1413.569881,
+            "redes_locales_tf": 12307.010366,
+            "redes_locales_tv": 0.004679,
+            "otros_regas": 0,
+            "cargo": 53.79
+          },
+          "capacidad": {
+            "salida_tf": 0.091488,
+            "redes_locales_tf": 1.344022,
+            "redes_locales_tv": 0.001468,
+            "otros_regas": 0,
+            "cargo": 0.003724
+          }
+        },
+        "RL.7": {
+          "consumo_min": 5000000,
+          "consumo_max": 15000000,
+          "capacidad": {
+            "salida_tf": 0.091488,
+            "redes_locales_tf": 0.83886,
+            "redes_locales_tv": 0.001013,
+            "otros_regas": 0,
+            "cargo": 0.003718
+          }
+        }
+      }
+    }
+  }
+}

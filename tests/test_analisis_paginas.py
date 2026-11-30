@@ -235,6 +235,11 @@ class Formato(unittest.TestCase):
             self.assertEqual(ap_.numero_es(texto), esperado, texto)
         self.assertEqual([ap_.texto_es(v, 2) for v in (16.56, 20.0, None, 1234.567)],
                          ["16,56", "20", "", "1234,57"])
+        # con 0 decimales los ceros de la parte entera se quedan (excedentes, rangos de gas)
+        self.assertEqual([ap_.texto_es(v, 0) for v in (0, 5000, 1200.4, 15000000, 20.0)],
+                         ["0", "5000", "1200", "15000000", "20"])
+        self.assertEqual([ap_.texto_es(v) for v in (0, 0.0, 100, 0.01524)],
+                         ["0", "0", "100", "0,01524"])
         self.assertEqual(ap_.contrato_es("M Jan-27"), "M ene-27")
 
     def test_doce_valores_pegados_en_fila_o_columna(self):

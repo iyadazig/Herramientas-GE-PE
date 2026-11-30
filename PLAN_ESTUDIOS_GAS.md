@@ -57,7 +57,7 @@ Potencia y reactiva son solo de electricidad y no llevan selector.
 - «Solicitudes guardadas»: filtro de producto (la columna ya existe). «Cargar en el formulario» fija el producto.
 - Mi espacio: «Crear solicitud» y «Nuevo análisis» pasan el producto del suministro a la página.
 
-### Fase 2 · Datos de gas: regulados y mercado
+### Fase 2 · Datos de gas: regulados y mercado (hecha)
 - `regulados/regulados_gas.json`: semilla = `parametros_gas.json` v8 (peajes por cliente y por capacidad, cargos,
   cuota GTS, tasa CNMC por año de gas; IEH; IVA; fuentes).
 - `datos_regulados_gas.py` (sin Streamlit): años de gas, `datos_anio_gas(ag)` (un año sin publicar copia el último),

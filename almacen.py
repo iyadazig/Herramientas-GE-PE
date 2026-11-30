@@ -21,6 +21,9 @@ Un unico fichero `revisor_ssaa.db` en la carpeta de datos (config.CARPETA_DATOS)
   datos_regulados       peajes, cargos, impuestos y parametros de mercado de cada año guardados
                         desde Administracion (prevalecen sobre regulados/regulados.json), con
                         su historial de cambios
+  datos_regulados_gas   lo mismo del gas natural por año de gas (clave «2027»…) y la fila
+                        «generales» (IEH, IVA y fuentes); prevalece sobre
+                        regulados/regulados_gas.json, con su historial
   apuntamientos_calculados  apuntamientos («Profile») del mercado diario de cada mes por
                         sistema y calendario, calculados por la app con ESIOS u OMIE
   actividad             lo que no se guarda en otra tabla: accesos, paginas abiertas, consultas
@@ -108,6 +111,11 @@ CREATE TABLE IF NOT EXISTS apuntamientos_calculados (
     calculado TEXT NOT NULL, PRIMARY KEY (anio, mes));
 CREATE TABLE IF NOT EXISTS datos_regulados_historial (
     id INTEGER PRIMARY KEY AUTOINCREMENT, anio INTEGER NOT NULL, datos TEXT NOT NULL,
+    fecha TEXT NOT NULL, usuario TEXT);
+CREATE TABLE IF NOT EXISTS datos_regulados_gas (
+    clave TEXT PRIMARY KEY, datos TEXT NOT NULL, actualizado TEXT NOT NULL, usuario TEXT);
+CREATE TABLE IF NOT EXISTS datos_regulados_gas_historial (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, clave TEXT NOT NULL, datos TEXT NOT NULL,
     fecha TEXT NOT NULL, usuario TEXT);
 CREATE TABLE IF NOT EXISTS actividad (
     id INTEGER PRIMARY KEY AUTOINCREMENT, fecha TEXT NOT NULL, usuario TEXT,
@@ -969,6 +977,48 @@ def borrar_datos_regulados(anio):
     """Vuelve a los de la semilla (el historial se conserva)."""
     with _con(escribir=True) as con:
         con.execute("DELETE FROM datos_regulados WHERE anio=?", (int(anio),))
+
+
+# ------------------------------------------------------------------- datos regulados de gas
+def guardar_datos_regulados_gas(clave, datos, usuario):
+    """Guarda los datos regulados de gas de un año de gas («2027») o los «generales» (y la
+    version en el historial)."""
+    texto = json.dumps(datos, ensure_ascii=False)
+    ahora = _ahora()
+    with _con(escribir=True) as con:
+        con.execute("INSERT INTO datos_regulados_gas (clave, datos, actualizado, usuario) "
+                    "VALUES (?,?,?,?) ON CONFLICT(clave) DO UPDATE SET datos=excluded.datos, "
+                    "actualizado=excluded.actualizado, usuario=excluded.usuario",
+                    (str(clave), texto, ahora, usuario))
+        con.execute("INSERT INTO datos_regulados_gas_historial (clave, datos, fecha, usuario) "
+                    "VALUES (?,?,?,?)", (str(clave), texto, ahora, usuario))
+
+
+def datos_regulados_gas_guardados():
+    """{clave: datos} guardados desde Administracion (claves «2027»… y «generales»)."""
+    with _con() as con:
+        return {r["clave"]: json.loads(r["datos"])
+                for r in con.execute("SELECT clave, datos FROM datos_regulados_gas")}
+
+
+def info_datos_regulados_gas():
+    """{clave: (actualizado, usuario)} de lo guardado."""
+    with _con() as con:
+        return {r["clave"]: (r["actualizado"], r["usuario"]) for r in con.execute(
+            "SELECT clave, actualizado, usuario FROM datos_regulados_gas")}
+
+
+def historial_datos_regulados_gas(clave):
+    with _con() as con:
+        return [dict(r) for r in con.execute(
+            "SELECT id, clave, fecha, usuario FROM datos_regulados_gas_historial WHERE clave=? "
+            "ORDER BY id DESC", (str(clave),))]
+
+
+def borrar_datos_regulados_gas(clave):
+    """Vuelve a los de la semilla (el historial se conserva)."""
+    with _con(escribir=True) as con:
+        con.execute("DELETE FROM datos_regulados_gas WHERE clave=?", (str(clave),))
 
 
 # ------------------------------------------------------------------- apuntamientos

@@ -143,7 +143,11 @@ def texto_es(v, decimales: int = 6) -> str:
     """16.56 → «16,56» (sin ceros de más)."""
     if v is None or (isinstance(v, float) and math.isnan(v)):
         return ""
-    return f"{float(v):.{decimales}f}".rstrip("0").rstrip(".").replace(".", ",")
+    t = f"{float(v):.{decimales}f}"
+    # los ceros de más solo en la parte decimal (con 0 decimales, 5000 sigue siendo 5000)
+    if "." in t:
+        t = t.rstrip("0").rstrip(".")
+    return t.replace(".", ",")
 
 
 MESES_EN = {"Jan": "ene", "Feb": "feb", "Mar": "mar", "Apr": "abr", "May": "may", "Jun": "jun",

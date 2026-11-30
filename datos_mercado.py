@@ -4,7 +4,8 @@ DATOS DE MERCADO PARA EL ANALISIS DE OFERTAS (solo lectura)
 ===========================================================
     OMIP   config.FICHERO_OMIP (omip_history.xlsx, hoja «Espana», lo actualiza OMIP_Scraper
            cada día): cotizaciones de cierre de los futuros de carga base de electricidad
-           (instrumento FTB) mensuales (M), trimestrales (Q) y anuales (YR).
+           (instrumento FTB) mensuales (M), trimestrales (Q) y anuales (YR); y los del gas
+           natural PVB-ES (instrumento FGE), para el análisis de gas (curva_gas).
     OMIE   config.FICHERO_OMIE_MEDIO (PRECIO MEDIO OMIE.xls, hoja «desde 2019», mantenido a
            mano): precio medio mensual del mercado diario por año.
 
@@ -74,20 +75,22 @@ def copia_local(ruta: Path, intentos: int = 3, espera: float = 1.0) -> Path:
     raise DatosMercado(f"No se puede leer {ruta} (puede que esté abierto o bloqueado): {ultimo}")
 
 
-def _leer(ruta: Path, lector):
-    """lector(copia_local) en caché por fichero, fecha de modificación y tamaño."""
+def _leer(ruta: Path, lector, tipo: str = ""):
+    """lector(copia_local) en caché por fichero, fecha de modificación, tamaño y tipo de
+    lectura (el mismo fichero de OMIP se lee para electricidad y para gas)."""
     ruta = Path(ruta)
     try:
         firma = _firma(ruta)
     except OSError:
         raise DatosMercado(f"No se encuentra el fichero {ruta} (¿carpeta de red accesible?).")
-    if firma not in _cache:
+    clave = firma + (tipo,)
+    if clave not in _cache:
         copia = copia_local(ruta)
         try:
-            _cache[firma] = lector(copia)
+            _cache[clave] = lector(copia)
         finally:
             shutil.rmtree(copia.parent, ignore_errors=True)
-    return _cache[firma]
+    return _cache[clave]
 
 
 def _sin_acentos(texto) -> str:
@@ -96,11 +99,23 @@ def _sin_acentos(texto) -> str:
 
 
 # ------------------------------------------------------------------- OMIP
-_CONTRATO = re.compile(r"^FTB\s+(?:M\s+(?P<mes>[A-Za-z]{3})-(?P<am>\d{2})|"
-                       r"Q(?P<q>[1-4])-(?P<aq>\d{2})|YR-(?P<ay>\d{2}))$")
+_PATRON = (r"^%s\s+(?:M\s+(?P<mes>[A-Za-z]{3})-(?P<am>\d{2})|"
+           r"Q(?P<q>[1-4])-(?P<aq>\d{2})|YR-(?P<ay>\d{2}))$")
+_CONTRATO = re.compile(_PATRON % "FTB")
+# gas natural PVB-ES: instrumento FGE (los diarios «FGE D …» y fines de semana no encajan)
+_CONTRATO_GAS = re.compile(_PATRON % "FGE")
 
 
 def _leer_omip(ruta: Path) -> pd.DataFrame:
+    return _leer_omip_de(ruta, "Electricidad", "FTB", _CONTRATO, "electricidad")
+
+
+def _leer_omip_gas(ruta: Path) -> pd.DataFrame:
+    return _leer_omip_de(ruta, "Gas natural", "FGE", _CONTRATO_GAS, "gas natural")
+
+
+def _leer_omip_de(ruta: Path, producto: str, instrumento: str, patron, nombre: str
+                  ) -> pd.DataFrame:
     try:
         df = pd.read_excel(ruta, sheet_name="Espana")
     except ValueError as e:
@@ -109,8 +124,8 @@ def _leer_omip(ruta: Path) -> pd.DataFrame:
               "settlement_price_eur_mwh"} - set(df.columns)
     if faltan:
         raise DatosMercado("Al fichero de OMIP le faltan las columnas " + ", ".join(sorted(faltan)))
-    df = df[(df["producto"].astype(str).str.strip() == "Electricidad")
-            & (df["instrumento"].astype(str).str.strip() == "FTB")].copy()
+    df = df[(df["producto"].astype(str).str.strip() == producto)
+            & (df["instrumento"].astype(str).str.strip() == instrumento)].copy()
     # fecha_sesion mezcla fechas y textos («2026-05-05» o «05/05/2026»)
     texto = df["fecha_sesion"].astype(str).str.strip().str[:10]
     fechas = pd.to_datetime(texto, format="%Y-%m-%d", errors="coerce")
@@ -119,7 +134,7 @@ def _leer_omip(ruta: Path) -> pd.DataFrame:
     filas = []
     for sesion, contrato, precio in zip(df["sesion"], df["contrato"],
                                         df["settlement_price_eur_mwh"]):
-        m = _CONTRATO.match(str(contrato).strip())
+        m = patron.match(str(contrato).strip())
         if not m or pd.isna(sesion) or pd.isna(precio):
             continue
         if m["mes"]:
@@ -133,7 +148,8 @@ def _leer_omip(ruta: Path) -> pd.DataFrame:
         else:
             filas.append((sesion, "YR", 2000 + int(m["ay"]), 0, float(precio), contrato.strip()))
     if not filas:
-        raise DatosMercado("El fichero de OMIP no tiene cotizaciones de electricidad (FTB M/Q/YR).")
+        raise DatosMercado(f"El fichero de OMIP no tiene cotizaciones de {nombre} "
+                           f"({instrumento} M/Q/YR).")
     return pd.DataFrame(filas, columns=["sesion", "tipo", "anio", "periodo", "precio",
                                         "contrato"])
 
@@ -141,7 +157,12 @@ def _leer_omip(ruta: Path) -> pd.DataFrame:
 def omip(ruta: Path = None) -> pd.DataFrame:
     """Cotizaciones de electricidad: sesion (date), tipo (M/Q/YR), anio, periodo (mes,
     trimestre o 0), precio (€/MWh) y contrato."""
-    return _leer(ruta or config.FICHERO_OMIP, _leer_omip)
+    return _leer(ruta or config.FICHERO_OMIP, _leer_omip, "omip")
+
+
+def omip_gas(ruta: Path = None) -> pd.DataFrame:
+    """Cotizaciones de gas natural PVB-ES (instrumento FGE), con las mismas columnas."""
+    return _leer(ruta or config.FICHERO_OMIP, _leer_omip_gas, "omip_gas")
 
 
 def sesiones(cotizaciones: pd.DataFrame) -> list:
@@ -322,3 +343,57 @@ def congelar(inicio: dt.date, n_meses: int, pct_omip: float, n_anios: int,
             "pct_omip": pct_omip, "anios_media_omie": n_anios,
             "fuentes": [FUENTE_OMIP, FUENTE_OMIE],
             "meses": filas}
+
+
+# ------------------------------------------------------------------- gas natural (PVB-ES)
+FUENTE_OMIP_GAS = "OMIP – www.omip.pt (gas natural PVB-ES, instrumento FGE)"
+
+
+def curva_gas(meses: list, sesion: dict) -> list:
+    """Una fila por mes: anio, mes, precio (€/MWh), contrato y aviso. Precio de cada mes con la
+    misma regla que la plantilla de gas (motor_gas.curva_omip): mensual > trimestral > anual,
+    tal cual. Un mes sin ninguna cotización (más allá de lo que cotiza OMIP) toma el último
+    precio disponible anterior, con aviso, para que se revise o se cambie a mano."""
+    filas, ultimo = [], None
+    for a, m in meses:
+        precio, contrato = omip_mes(sesion, a, m) if sesion else (None, None)
+        aviso = ""
+        if precio is None and ultimo is not None:
+            precio, aviso = ultimo[0], f"Sin cotización: se repite el precio de {ultimo[1]}"
+        elif precio is None:
+            aviso = "Sin cotización de OMIP"
+        else:
+            ultimo = (precio, contrato)
+        filas.append({"anio": a, "mes": m, "precio": precio, "contrato": contrato,
+                      "aviso": aviso})
+    return filas
+
+
+def congelar_gas(inicio: dt.date, n_meses: int, fecha_sesion: dt.date = None,
+                 ruta_omip: Path = None) -> dict:
+    """La curva de gas que usa un análisis, para guardarla con él (JSON): sesión de OMIP,
+    fichero y el precio de cada mes del horizonte desde el mes de `inicio`."""
+    sesion = sesion_omip(omip_gas(ruta_omip), fecha_sesion)
+    return {"sesion_omip": sesion["fecha"].isoformat(),
+            "fichero_omip": str(ruta_omip or config.FICHERO_OMIP),
+            "congelado": dt.datetime.now().isoformat(timespec="seconds"),
+            "fuentes": [FUENTE_OMIP_GAS],
+            "meses": curva_gas(meses_horizonte(inicio, n_meses), sesion)}
+
+
+def estado_gas(ruta_omip: Path = None, hoy: dt.date = None) -> dict:
+    """Última sesión de OMIP con gas y avisos (fichero ausente o sin actualizar)."""
+    hoy = hoy or dt.date.today()
+    ruta_omip = Path(ruta_omip or config.FICHERO_OMIP)
+    salida = {"fichero": str(ruta_omip), "modificado": _modificado(ruta_omip),
+              "ultima_sesion": None, "avisos": []}
+    try:
+        ultima = sesiones(omip_gas(ruta_omip))[-1]
+        salida["ultima_sesion"] = ultima
+        if (hoy - ultima).days > DIAS_AVISO_OMIP:
+            salida["avisos"].append(f"La última sesión de OMIP con gas es del {ultima:%d/%m/%Y} "
+                                    f"(hace {(hoy - ultima).days} días): revisa que "
+                                    "OMIP_Scraper se esté ejecutando.")
+    except DatosMercado as e:
+        salida["avisos"].append(str(e))
+    return salida

@@ -211,9 +211,18 @@ pago. La factura y la curva no salen del PC.
   igual que `potencia/calendario.py`). Por año; un año sin publicar copia el último. Lo guardado
   en Administración → «Datos regulados» (tabla `datos_regulados`, con historial) prevalece
   sobre la semilla. `precios_potencia()` da la forma de `potencia/precios.json`.
+- **Datos regulados de gas** (`datos_regulados_gas.py` + `regulados/regulados_gas.json`, copia
+  del `parametros_gas.json` v8 de `..\Plantilla_estudios_gas`): peajes y cargos RL.1-RL.7 por
+  cliente y por capacidad, cuota GTS y tasa CNMC **por año de gas** (1-oct a 30-sep; un año sin
+  datos copia el último anterior, como el motor de gas); IEH, IVA y fuentes, comunes («generales»).
+  Lo guardado en Administración → «Datos regulados» → Gas natural (`analisis_gas/paginas_regulados.py`,
+  tabla `datos_regulados_gas` con clave «2027»… o «generales», e historial) prevalece.
+  `parametros_motor()` da el formato que lee el motor de gas.
 - **Datos de mercado** (`datos_mercado.py`, solo lectura, `config.CARPETA_MERCADO`, variable
   `SSAA_CARPETA_MERCADO`): OMIP de `OMIP\OMIP_Scraper\data\omip_history.xlsx` (FTB, última
-  sesión, M > Q > YR) y medias de `precios omel\PRECIO MEDIO OMIE.xls` (hoja «desde 2019»,
+  sesión, M > Q > YR; gas natural PVB-ES con el instrumento FGE: `omip_gas`, `curva_gas`,
+  `congelar_gas`, misma regla que la plantilla de gas, y los meses sin cotización repiten el último
+  precio con aviso) y medias de `precios omel\PRECIO MEDIO OMIE.xls` (hoja «desde 2019»,
   cabecera «mes/año»). Copia temporal con reintentos, caché por fecha de modificación y avisos
   si están desactualizados.
 - **Estudio de potencia**: optimización de la potencia contratada (6.1TD y 3.0TD > 50 kW)
