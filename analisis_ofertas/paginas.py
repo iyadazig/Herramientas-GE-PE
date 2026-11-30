@@ -491,7 +491,10 @@ def editor(df: pd.DataFrame, clave: str, numeros=(), decimales: dict = None, **k
     if clave not in bases:
         base = df.copy()
         for c in numeros:
-            base[c] = [texto_es(v, (decimales or {}).get(c, 6)) for v in base[c]]
+            # texto siempre (también sin filas: una tabla vacía no tiene ni las columnas)
+            valores = base[c] if c in base.columns else []
+            base[c] = pd.Series([texto_es(v, (decimales or {}).get(c, 6)) for v in valores],
+                                index=base.index, dtype=object)
         bases[clave] = base
     config = dict(kw.pop("column_config", None) or {})
     for c in numeros:
@@ -572,6 +575,18 @@ AVISO_GAS = ("El análisis de ofertas de gas está en preparación. Ya puedes de
              "esté terminado.")
 
 
+SIN_SUMINISTROS = ("No hay ningún suministro de este producto para analizar: revisa la "
+                   "solicitud (o la plantilla) y que sea del producto elegido arriba.")
+
+
+def sin_suministros(limpiar):
+    """Estudio sin suministros (p. ej. de una solicitud vacía): no se puede analizar."""
+    st.error(SIN_SUMINISTROS)
+    if st.button("Empezar un análisis nuevo", type="primary", key="ao_sin_sum_nuevo"):
+        limpiar()
+        st.rerun()
+
+
 def producto_analisis(a: dict) -> str:
     """Producto de un análisis guardado (los de antes de haber gas, electricidad)."""
     return GAS if a.get("producto") == GAS else ELECTRICIDAD
@@ -622,11 +637,15 @@ def _origen():
         if st.button("Crear el análisis", type="primary", disabled=gas and not GAS_DISPONIBLE):
             if gas:
                 from analisis_gas import paginas as gas_paginas
-                gas_paginas.crear_desde_solicitud(elegida)
-                st.rerun()
+                if gas_paginas.crear_desde_solicitud(elegida):
+                    st.rerun()
+                return
             sol = almacen.solicitud(elegida)
+            e = servicio.estudio_desde_solicitud(sol)
+            if not e.suministros:
+                st.error(SIN_SUMINISTROS)
+                return
             with st.spinner("Preparando datos regulados, mercado y apuntamientos…"):
-                e = servicio.estudio_desde_solicitud(sol)
                 avisos = servicio.preparar(e, _apuntamientos_al_dia())
             _empezar(e, avisos, sol.get("ref") or "")
             almacen.registrar_actividad(_usuario(), MODULO, "Nuevo análisis", f"Solicitud {elegida}")
@@ -657,10 +676,14 @@ def _origen():
             fichas, _ = pl.aplicar_plantilla([], leido, producto)
             if gas:
                 from analisis_gas import paginas as gas_paginas
-                gas_paginas.crear_desde_fichas(fichas, cliente, inicio)
-                st.rerun()
+                if gas_paginas.crear_desde_fichas(fichas, cliente, inicio):
+                    st.rerun()
+                return
+            e = servicio.estudio_desde_fichas(fichas, cliente, inicio)
+            if not e.suministros:
+                st.error(SIN_SUMINISTROS)
+                return
             with st.spinner("Preparando datos regulados, mercado y apuntamientos…"):
-                e = servicio.estudio_desde_fichas(fichas, cliente, inicio)
                 avisos = servicio.preparar(e, _apuntamientos_al_dia())
             _empezar(e, avisos)
             st.rerun()
@@ -2053,6 +2076,9 @@ def pagina_nuevo_analisis():
                     "SSAA, cualquier duración y rondas. Gas natural: fijo e indexado a MIBGAS "
                     "con coberturas, peajes por año de gas y cualquier duración.")
         _origen()
+        return
+    if not e.suministros:
+        sin_suministros(_limpiar)
         return
     if st.session_state.get("ao_id"):
         st.info(f"Análisis nº {st.session_state.ao_id} cargado. «Guardar los cambios» lo "

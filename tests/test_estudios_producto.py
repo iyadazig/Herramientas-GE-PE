@@ -139,5 +139,61 @@ class OrigenAnalisis(unittest.TestCase):
         self.assertFalse(any("en preparación" in i.value for i in at.info))
 
 
+def _script_sin_suministros():
+    from unittest import mock
+    import streamlit as st
+    from analisis_ofertas import paginas as ap
+    vacia = {"id": 1, "producto": None, "usuario": "u", "fecha": "2026-11-30T10:00:00",
+             "ref": "E", "cliente": "CLIENTE E", "suministros": 0, "estado": "Preparada",
+             "datos": {"cabecera": {}, "suministros": []}}
+    with mock.patch.object(ap.almacen, "listar_solicitudes", return_value=[vacia]),             mock.patch.object(ap.almacen, "listar_usuarios", return_value=[]),             mock.patch.object(ap.almacen, "solicitud", return_value=vacia):
+        ap.pagina_nuevo_analisis()
+
+
+def _script_estudio_vacio():
+    import streamlit as st
+    from analisis_gas import paginas as gp
+    from analisis_ofertas import paginas as ap
+    from analisis_ofertas import modelo as mo
+    if st.session_state.get("_gas"):
+        from analisis_gas import modelo as mg
+        import datetime as dt
+        gp.empezar(mg.EstudioGas(fecha_inicio=dt.date(2027, 1, 1)), [])
+    elif "ao_estudio" not in st.session_state:
+        import datetime as dt
+        e = mo.Estudio(inicio=dt.date(2027, 1, 1))
+        e.actual = mo.Oferta(nombre="Contrato actual", es_actual=True)
+        st.session_state.ao_estudio = e
+    st.session_state._gas = False
+    ap.pagina_nuevo_analisis()
+
+
+class SinSuministros(unittest.TestCase):
+    """Una solicitud sin suministros no crea el análisis, y un estudio vacío no rompe la
+    página (KeyError 'Reducción IEE (%)' de la tabla de suministros vacía)."""
+
+    def test_no_se_crea(self):
+        for producto in (so.ELECTRICIDAD, so.GAS):
+            at = AppTest.from_function(_script_sin_suministros)
+            at.session_state["ao_producto"] = producto
+            at.session_state["ao_modo_origen"] = "Una solicitud de ofertas guardada"
+            at.session_state["ao_f_usuarios"] = []
+            if producto == so.GAS:
+                at.session_state["ao_producto"] = so.ELECTRICIDAD   # la ficticia es de electricidad
+            at.run()
+            next(b for b in at.button if b.label == "Crear el análisis").click().run()
+            self.assertFalse(at.exception, at.exception)
+            self.assertTrue(any("No hay ningún suministro" in x.value for x in at.error))
+            self.assertNotIn("ao_estudio", at.session_state)
+
+    def test_estudio_vacio_no_rompe(self):
+        for gas in (False, True):
+            at = AppTest.from_function(_script_estudio_vacio, default_timeout=60)
+            at.session_state["_gas"] = gas
+            at.run()
+            self.assertFalse(at.exception, (gas, at.exception))
+            self.assertTrue(any("No hay ningún suministro" in x.value for x in at.error), gas)
+
+
 if __name__ == "__main__":
     unittest.main()

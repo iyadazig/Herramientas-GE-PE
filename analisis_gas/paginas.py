@@ -336,22 +336,32 @@ def cargar_analisis(id_analisis: int) -> bool:
     return True
 
 
-def crear_desde_solicitud(id_solicitud: int) -> None:
+def crear_desde_solicitud(id_solicitud: int) -> bool:
+    """Crea el estudio y lo deja en la sesión. False (con el error en pantalla) si la
+    solicitud no tiene suministros de gas."""
     sol = almacen.solicitud(id_solicitud)
+    e = sv.estudio_desde_solicitud(sol)
+    if not e.suministros:
+        st.error(ap.SIN_SUMINISTROS)
+        return False
     with st.spinner("Preparando datos regulados de gas y la curva de OMIP…"):
-        e = sv.estudio_desde_solicitud(sol)
         avisos = sv.preparar(e)
     empezar(e, avisos, sol.get("ref") or "")
     almacen.registrar_actividad(ap._usuario(), MODULO, "Nuevo análisis de gas",
                                 f"Solicitud {id_solicitud}")
+    return True
 
 
-def crear_desde_fichas(fichas: list, cliente: str, inicio: dt.date) -> None:
+def crear_desde_fichas(fichas: list, cliente: str, inicio: dt.date) -> bool:
+    e = sv.estudio_desde_fichas(fichas, cliente, inicio)
+    if not e.suministros:
+        st.error(ap.SIN_SUMINISTROS)
+        return False
     with st.spinner("Preparando datos regulados de gas y la curva de OMIP…"):
-        e = sv.estudio_desde_fichas(fichas, cliente, inicio)
         avisos = sv.preparar(e)
     empezar(e, avisos)
     almacen.registrar_actividad(ap._usuario(), MODULO, "Nuevo análisis de gas", "Plantilla")
+    return True
 
 
 # =================================================================== secciones
@@ -770,6 +780,9 @@ def _guardar(e: mo.EstudioGas, res: dict, filas: list):
 def nuevo_analisis():
     """«Nuevo análisis» con un estudio de gas en la sesión."""
     e = _estudio()
+    if not e.suministros:
+        ap.sin_suministros(limpiar)
+        return
     st.markdown("**Análisis de ofertas de gas natural** con la metodología de la plantilla "
                 "multipunto de GE&PE: fijo e indexado a MIBGAS (con coberturas), peajes y "
                 "cargos por año de gas, por cliente o por capacidad, y cualquier duración.")
