@@ -93,7 +93,7 @@ Potencia y reactiva son solo de electricidad y no llevan selector.
 - `almacen.py`: `_migrar` añade `producto` a `analisis_ofertas` y `catalogo_ofertas`; las funciones de listar,
   guardar y borrar reciben el producto. Electricidad filtra `producto = 'electricidad'`.
 
-### Fase 4 · Páginas de gas (dentro de las mismas páginas)
+### Fase 4 · Páginas de gas (dentro de las mismas páginas) (hecha)
 - **Nuevo análisis** pregunta primero el producto (o lo toma de la solicitud elegida) y sigue con el flujo de
   `analisis_ofertas` o de `analisis_gas`. Los pasos del de gas son: 1 Origen (solicitud de gas, plantilla, Excel de la plantilla de gas o en blanco) · 2 Suministros
   (tabla editable: nombre, CUPS, tarifa, telemedida, Qd, IEH, alquiler, consumo mensual o anual) · 3 Mercado (curva

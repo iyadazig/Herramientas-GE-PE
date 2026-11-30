@@ -134,9 +134,9 @@ class OrigenAnalisis(unittest.TestCase):
                                                               "1 suministros · Preparada"])
         at = self._at(so.GAS, "Una solicitud de ofertas guardada")
         self.assertEqual(at.selectbox(key="ao_sol").value, 2)
-        # el analisis de gas aun no se puede crear
-        self.assertTrue(at.button[0].disabled)
-        self.assertIn("en preparación", at.info[0].value)
+        # el análisis de gas ya se puede crear
+        self.assertFalse(at.button[0].disabled)
+        self.assertFalse(any("en preparación" in i.value for i in at.info))
 
 
 if __name__ == "__main__":

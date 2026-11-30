@@ -206,8 +206,8 @@ pago. La factura y la curva no salen del PC.
   - Pruebas: `tests/test_analisis_calculo.py` (una rama de fórmula por caso, duraciones de 6,
     18, 33 y 60 meses), `test_apuntamientos.py`, `test_analisis_parametros.py`,
     `test_analisis_paginas.py` (tablas y recorrido completo con AppTest), con datos ficticios.
-- **Análisis de ofertas de gas** (`analisis_gas/`, en construcción: plan en `PLAN_ESTUDIOS_GAS.md`,
-  fases 4 y 5 pendientes: páginas e informes). Especificación: `..\Plantilla_estudios_gas`
+- **Análisis de ofertas de gas** (`analisis_gas/`; plan en `PLAN_ESTUDIOS_GAS.md`, falta la
+  fase 5: informes PDF y Excel). Especificación: `..\Plantilla_estudios_gas`
   (plantilla Excel v8 y `motor_gas.py`).
   - `motor.py`: copia de `motor_gas.py` con **duración libre** (ventanas de 12 meses hasta la
     duración, la última cortada; media anual del periodo = total × 12 / meses; años sin precio
@@ -222,6 +222,16 @@ pago. La factura y la curva no salen del PC.
     OMIP FGE, controles y resumen. `resultados.py`: comparativa, mejores, coste por
     suministro, detalle mensual, coste mensual, escenarios MIBGAS ±X %, rondas.
     `catalogo.py`: lo genérico de una oferta de gas. Pruebas: `tests/test_analisis_gas.py`.
+  - `paginas.py`: se abre desde las páginas de electricidad según el producto elegido
+    («Nuevo análisis» → 1. Origen → Gas natural; «Análisis guardados», «Catálogo de ofertas» y
+    «Parámetros utilizados» con su selector). Secciones: cabecera (cliente, inicio, alquiler),
+    suministros (tarifa, telemedida, Qd, IEH y su %, alquiler; consumo mensual), mercado (curva
+    editable, «Tomar la última sesión»), contrato actual y ofertas en tablas (una fila por
+    suministro o tarifa; años 2…N; tipo vacío = no ofertado / el de su tarifa), suministros
+    incluidos, coberturas, condiciones, catálogo, controles, resultados (comparativa, gráfica
+    del coste mensual, coste por suministro, detalle mensual, escenarios) y guardar (estado,
+    adjudicar, versión nueva). Sesión con claves `ag_`; empezar uno de gas quita el de
+    electricidad y al revés. Pruebas: `tests/test_analisis_gas_paginas.py` (tablas y AppTest).
   - Mismas tablas que electricidad con la columna `producto` (`analisis_ofertas`,
     `catalogo_ofertas`; lo antiguo es «electricidad»; no cambia al actualizar). Las páginas de
     electricidad solo listan y cargan lo de electricidad.

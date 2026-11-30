@@ -445,6 +445,8 @@ def _empezar(e: mo.Estudio, avisos: list, ref: str = "", id_analisis: int = None
              curvas: dict = None):
     v = _v() + 1
     _limpiar()
+    for k in [k for k in st.session_state if str(k).startswith("ag_")]:   # el de gas
+        del st.session_state[k]
     st.session_state.ao_estudio = e
     st.session_state.ao_avisos = avisos
     st.session_state.ao_ref = ref
@@ -563,12 +565,24 @@ def filtrar_solicitudes(sols: list) -> list:
     return filtradas
 ELECTRICIDAD, GAS = "electricidad", "gas"
 PRODUCTOS = {ELECTRICIDAD: "Electricidad", GAS: "Gas natural"}
-# el analisis de gas (analisis_gas/) todavia no esta hecho: se puede descargar su plantilla
-# y ver sus solicitudes, pero no crear el analisis (PLAN_ESTUDIOS_GAS.md, fases 3 y 4)
-GAS_DISPONIBLE = False
+# el análisis de gas está en analisis_gas/ (sus páginas, en analisis_gas/paginas.py)
+GAS_DISPONIBLE = True
 AVISO_GAS = ("El análisis de ofertas de gas está en preparación. Ya puedes descargar la "
              "plantilla de suministros de gas y rellenarla; podrás crear el análisis cuando "
              "esté terminado.")
+
+
+def producto_analisis(a: dict) -> str:
+    """Producto de un análisis guardado (los de antes de haber gas, electricidad)."""
+    return GAS if a.get("producto") == GAS else ELECTRICIDAD
+
+
+def filtrar_analisis(lista: list, buscar: str = "", estados=(), producto: str = "Todos") -> list:
+    """Análisis guardados que pasan los filtros (texto en minúsculas, estados y producto)."""
+    return [a for a in lista if (not estados or a["estado"] in estados)
+            and (producto == "Todos" or producto_analisis(a) == producto)
+            and (not buscar or buscar in " ".join(str(a.get(k) or "") for k in (
+                "cliente", "cups", "ref", "comercializadoras")).lower())]
 
 
 def producto_solicitud(s: dict) -> str:
@@ -606,6 +620,10 @@ def _origen():
             + (f" · Ref. {por_id[i]['ref']}" if por_id[i]["ref"] else "")
             + f" · {por_id[i]['suministros']} suministros · {por_id[i]['estado']}"))
         if st.button("Crear el análisis", type="primary", disabled=gas and not GAS_DISPONIBLE):
+            if gas:
+                from analisis_gas import paginas as gas_paginas
+                gas_paginas.crear_desde_solicitud(elegida)
+                st.rerun()
             sol = almacen.solicitud(elegida)
             with st.spinner("Preparando datos regulados, mercado y apuntamientos…"):
                 e = servicio.estudio_desde_solicitud(sol)
@@ -631,12 +649,16 @@ def _origen():
                                value=mo.sumar_meses(dt.date.today().replace(day=1), 1))
         subida = st.file_uploader("Plantilla rellena", type=["xlsx"], key="ao_pl_fichero")
         if subida and st.button("Crear el análisis", type="primary"):
-            leido = pl.leer_plantilla(subida.getvalue())
-            errores = leido[2] + pl.errores_de_manuales(leido[0], leido[1], [], False)
+            leido = pl.leer_plantilla(subida.getvalue(), producto)
+            errores = leido[2] + pl.errores_de_manuales(leido[0], leido[1], [], gas)
             if errores:
                 st.error("Corrige la plantilla:\n" + "\n".join("- " + x for x in errores))
                 return
-            fichas, _ = pl.aplicar_plantilla([], leido)
+            fichas, _ = pl.aplicar_plantilla([], leido, producto)
+            if gas:
+                from analisis_gas import paginas as gas_paginas
+                gas_paginas.crear_desde_fichas(fichas, cliente, inicio)
+                st.rerun()
             with st.spinner("Preparando datos regulados, mercado y apuntamientos…"):
                 e = servicio.estudio_desde_fichas(fichas, cliente, inicio)
                 avisos = servicio.preparar(e, _apuntamientos_al_dia())
@@ -1662,7 +1684,17 @@ def _guardar_catalogo(e: mo.Estudio, o: mo.Oferta, i: int):
 
 
 # =================================================================== página del catálogo
+def selector_producto(clave: str) -> str:
+    """Electricidad | Gas natural al principio de una página de «Estudios»."""
+    return st.radio("Producto", list(PRODUCTOS), horizontal=True, key=clave,
+                    format_func=PRODUCTOS.get)
+
+
 def pagina_catalogo():
+    if selector_producto("cat_producto") == GAS:
+        from analisis_gas import paginas as gas_paginas
+        gas_paginas.pagina_catalogo()
+        return
     todas = almacen.listar_catalogo(incluir_bajas=True, producto=ELECTRICIDAD)
     if not todas:
         st.info("El catálogo está vacío. Las ofertas se guardan desde «Nuevo análisis» → "
@@ -2009,12 +2041,17 @@ def _guardar_y_descargas(e: mo.Estudio, res: dict, filas: list):
 
 # =================================================================== páginas
 def pagina_nuevo_analisis():
+    from analisis_gas import paginas as gas_paginas
+    if gas_paginas.hay_estudio():
+        gas_paginas.nuevo_analisis()
+        return
     e = _estudio()
     if e is None:
         st.markdown("Valora las **ofertas recibidas** frente al contrato actual con la "
                     "metodología de las plantillas multipunto de GE&PE. Electricidad: fijo, "
                     "indexado Pass-Pool y Pass-Through, cierres en OMIP, todos los modos de "
-                    "SSAA, cualquier duración y rondas. Gas natural: en preparación.")
+                    "SSAA, cualquier duración y rondas. Gas natural: fijo e indexado a MIBGAS "
+                    "con coberturas, peajes por año de gas y cualquier duración.")
         _origen()
         return
     if st.session_state.get("ao_id"):
@@ -2100,28 +2137,29 @@ def pagina_gestores():
 
 
 def pagina_analisis_guardados():
-    # los de gas, con su propia página (PLAN_ESTUDIOS_GAS.md, fase 4)
-    lista = [a for a in almacen.listar_analisis()
-             if (a.get("producto") or ELECTRICIDAD) == ELECTRICIDAD]
+    lista = almacen.listar_analisis()
     if not lista:
         st.info("Todavía no hay análisis guardados. Se guardan al final de «Nuevo análisis».")
         return
     nombres = {u["usuario"]: u["nombre"] for u in almacen.listar_usuarios()}
-    c1, c2 = st.columns([2, 1])
+    c1, c2, c3 = st.columns([2, 1, 1])
     buscar = c1.text_input("Buscar por cliente, CUPS, Ref. o comercializadora").strip().lower()
     estados = c2.multiselect("Estado", servicio.ESTADOS)
-    filtrados = [a for a in lista if (not estados or a["estado"] in estados)
-                 and (not buscar or buscar in " ".join(str(a.get(k) or "") for k in (
-                     "cliente", "cups", "ref", "comercializadoras")).lower())]
+    producto = c3.radio("Producto", ["Todos"] + list(PRODUCTOS), horizontal=True,
+                        key="aog_producto",
+                        format_func=lambda p: PRODUCTOS.get(p, p))
+    filtrados = filtrar_analisis(lista, buscar, estados, producto)
     elegido = estilo.tabla_elegir(pd.DataFrame([{
-        "Nº": a["id"], "Guardado": _fecha_hora(a["fecha"]),
+        "Nº": a["id"], "Producto": PRODUCTOS[producto_analisis(a)],
+        "Guardado": _fecha_hora(a["fecha"]),
         "Usuario": nombres.get(a["usuario"], a["usuario"]), "Ref.": a["ref"],
         "Cliente": a["cliente"], "Suministros": a["suministros"], "Ofertas": a["ofertas"],
         "Ronda": a["ronda"], "Mejor": a["mejor"], "Ahorro (€/año)": a["ahorro"],
         "Estado": a["estado"], "Solicitud": a["id_solicitud"],
         "Actualizado": _fecha_hora(a["actualizado"])} for a in filtrados],
-        columns=["Nº", "Guardado", "Usuario", "Ref.", "Cliente", "Suministros", "Ofertas",
-                 "Ronda", "Mejor", "Ahorro (€/año)", "Estado", "Solicitud", "Actualizado"]),
+        columns=["Nº", "Producto", "Guardado", "Usuario", "Ref.", "Cliente", "Suministros",
+                 "Ofertas", "Ronda", "Mejor", "Ahorro (€/año)", "Estado", "Solicitud",
+                 "Actualizado"]),
         "ao_lista", formatos={"Ahorro (€/año)": 0})
     estilo.borrar_mios(MODULO, filtrados, lambda a: "Nº %d · %s · %s" % (
         a["id"], _fecha_hora(a["fecha"]), a["cliente"] or a["ref"] or "—"),
@@ -2129,6 +2167,10 @@ def pagina_analisis_guardados():
     if not filtrados or elegido is None:
         return
     an = almacen.analisis(int(elegido))
+    if producto_analisis(an) == GAS:
+        from analisis_gas import paginas as gas_paginas
+        gas_paginas.detalle_guardado(an, PAGINA_FORMULARIO)
+        return
     e = servicio.estudio_de_datos(an["datos"])
     c1, c2, c3 = st.columns(3)
     c1.metric("Ofertas", an["ofertas"] or 0)
@@ -2160,6 +2202,10 @@ def pagina_analisis_guardados():
 
 
 def pagina_parametros():
+    if selector_producto("pu_producto") == GAS:
+        from analisis_gas import paginas as gas_paginas
+        gas_paginas.pagina_parametros()
+        return
     st.markdown("Todos los valores con los que se valoran las ofertas hoy, con su **fuente y "
                 "fecha**: términos regulados (Administración → Datos regulados), mercado (OMIP "
                 "de la última sesión y medias de OMIE) y apuntamientos calculados por la "

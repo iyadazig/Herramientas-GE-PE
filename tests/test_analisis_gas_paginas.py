@@ -1,0 +1,198 @@
+# -*- coding: utf-8 -*-
+"""Páginas del análisis de gas: conversión de las tablas (sin Streamlit) y recorrido completo de
+«Nuevo análisis», «Análisis guardados», «Catálogo» y «Parámetros» con AppTest en una base de
+datos temporal. Datos ficticios."""
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).parent))
+
+import almacen
+import config
+from analisis_gas import modelo as mo
+from analisis_gas import motor
+from analisis_gas import paginas as pg
+from test_analisis_gas import estudio_con_ofertas
+
+
+class Tablas(unittest.TestCase):
+    def setUp(self):
+        self.e = estudio_con_ofertas()
+
+    def test_precio_ida_y_vuelta(self):
+        p = motor.Precio("Fijo", 9.9, unidad="c€/kWh", descuento=0.4, precio_fijo_anios=[9.5, None],
+                         tv_modo="Incluido en precio", fee_mes=10, gts_cnmc_aparte=True)
+        fila = pg.fila_precio(p, 3)
+        self.assertEqual((fila["Fijo año 2"], fila["Fijo año 3"], fila["Spread año 1"]),
+                         (9.5, None, None))
+        q = pg.precio_de_fila(fila, 3)
+        for attr in ("tipo", "unidad", "precio_fijo", "descuento", "tv_modo", "fee_mes",
+                     "gts_cnmc_aparte"):
+            self.assertEqual(getattr(q, attr), getattr(p, attr), attr)
+        self.assertEqual(q.precio_fijo_anios, [9.5, None])
+        self.assertAlmostEqual(q.fijo(3), p.fijo(3))
+        self.assertIsNone(pg.precio_de_fila(pg.fila_precio(None, 1), 1))     # sin tipo
+
+    def test_suministros_y_renombrar(self):
+        e = self.e
+        e.ofertas[0].precios_punto = {e.suministros[0].nombre: motor.Precio("Fijo", 1.0)}
+        e.ofertas[0].puntos_excluidos = {e.suministros[1].nombre}
+        df = pg.tabla_suministros(e)
+        antes0, antes1 = e.suministros[0].nombre, e.suministros[1].nombre
+        df.loc[0, "Suministro"] = "SEDE"
+        df.loc[1, "% del consumo con ese tipo"] = 25.0
+        df.loc[2, "Suministro"] = "SEDE"                                   # repetido: no
+        avisos = pg.aplicar_suministros(e, df)
+        self.assertEqual(e.suministros[0].nombre, "SEDE")
+        self.assertIn("SEDE", e.ofertas[0].precios_punto)
+        self.assertNotIn(antes0, e.ofertas[0].precios_punto)
+        self.assertEqual(e.ofertas[0].puntos_excluidos, {antes1})
+        self.assertEqual(e.suministros[1].pct_ieh, 0.25)
+        self.assertTrue(avisos)
+
+    def test_consumos_y_mercado(self):
+        e = self.e
+        df = pg.tabla_consumos(e)
+        df.loc[0, "Ene"] = 99999.0
+        pg.aplicar_consumos(e, df)
+        self.assertEqual(e.suministros[0].perfil()[0], 99999.0)
+        m = pg.tabla_mercado(e)
+        m.loc[2, "MIBGAS (€/MWh)"] = 50.0
+        pg.aplicar_mercado(e, m)
+        primero = e.mercado["meses"][2]
+        self.assertEqual(e.curva()[(primero["anio"], primero["mes"])], 50.0)
+        pg.aplicar_mercado(e, pg.tabla_mercado(e).assign(**{"MIBGAS (€/MWh)": [
+            f["precio"] for f in e.mercado["meses"]]}))
+        self.assertEqual(e.curva_manual, {})                       # vuelve a la congelada
+
+    def test_precios_de_oferta_y_coberturas(self):
+        e, o = self.e, self.e.ofertas[1]                            # indexada, 18 meses
+        df = pg.tabla_precios_tarifa(e, o)
+        self.assertEqual(list(df["Tarifa"]), ["RL.4", "RL.5"])
+        self.assertIn("Spread año 2", df.columns)
+        self.assertNotIn("Spread año 3", df.columns)
+        df.loc[1, "Tipo"] = ""                                      # deja de ofertar la RL.5
+        pg.aplicar_precios_tarifa(o, df)
+        self.assertNotIn("RL.5", o.precios)
+        cob = pg.tabla_coberturas(o)
+        self.assertEqual((len(cob), cob.loc[0, pg.COB_PCT]), (2, 50.0))
+        cob.loc[1, pg.COB_PCT], cob.loc[1, pg.COB_PRECIO] = 25.0, 31.0
+        pg.aplicar_coberturas(o, cob)
+        self.assertEqual(o.coberturas, [(0.5, 32.0), (0.25, 31.0)])
+
+    def test_contrato_actual_y_comparativa(self):
+        e = self.e
+        n = pg.n_anios_estudio(e)
+        df = pg.tabla_contrato_actual(e, n)
+        df.loc[0, "Fijo año 1"] = 47.0
+        pg.aplicar_contrato_actual(e, df, n)
+        self.assertEqual(e.suministros[0].contrato_actual.precio_fijo, 47.0)
+        tabla = pg.tabla_comparativa(__import__("analisis_gas.resultados", fromlist=["x"])
+                                     .comparativa(mo.calcular(e)))
+        self.assertEqual(len(tabla), 3)                              # sin la de TTF
+        self.assertIn("Ranking periodo", tabla.columns)
+
+    def test_parametros(self):
+        tablas = pg.tablas_regulados(self.e.regulados)
+        self.assertEqual(set(tablas), {"Peajes y cargos", "Cuotas GTS y CNMC", "Impuestos",
+                                       "Fuentes"})
+        self.assertEqual(len(tablas["Peajes y cargos"]), 13 * len(self.e.regulados["anios_gas"]))
+
+
+class Recorrido(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.p = mock.patch.object(config, "CARPETA_DATOS", Path(self.tmp.name))
+        self.p.start()
+        almacen._iniciado.clear()
+
+    def tearDown(self):
+        self.p.stop()
+        almacen._iniciado.clear()
+        self.tmp.cleanup()
+
+    def test_nuevo_guardar_y_guardados(self):
+        from streamlit.testing.v1 import AppTest
+
+        def app():
+            import streamlit as st
+            from analisis_gas import paginas as pg_
+            from analisis_ofertas import paginas
+            if "_inicial" in st.session_state:
+                pg_.empezar(st.session_state.pop("_inicial"), ["aviso de prueba"])
+            paginas.pagina_nuevo_analisis()
+
+        e = estudio_con_ofertas()
+        e.ofertas[0].email_gestor = "ana@example.com"
+        with mock.patch("estilo._usuario", return_value="ana"):
+            at = AppTest.from_function(app, default_timeout=120)
+            at.session_state["_inicial"] = e
+            at.run()
+            self.assertFalse(at.exception, at.exception)
+            self.assertTrue(any("aviso de prueba" in w.value for w in at.warning))
+            self.assertTrue(any("TTF" in w.value for w in at.warning))     # control
+            boton = next(b for b in at.button if b.label.startswith("Guardar el análisis"))
+            boton.click().run()
+            self.assertFalse(at.exception, at.exception)
+            self.assertTrue(any("guardado con el nº" in s.value for s in at.success))
+        guardados = almacen.listar_analisis()
+        self.assertEqual([(a["producto"], a["ofertas"]) for a in guardados], [("gas", 4)])
+        self.assertEqual(almacen.contactos_comercializadoras()["REPSOL"]["email"],
+                         "ana@example.com")
+
+        def guardados_app():
+            import streamlit as st
+            from analisis_ofertas import paginas
+            st.session_state.setdefault("ao_lista", None)
+            paginas.pagina_analisis_guardados()
+
+        with mock.patch("estilo._usuario", return_value="ana"):
+            at = AppTest.from_function(guardados_app, default_timeout=60).run()
+            self.assertFalse(at.exception, at.exception)
+
+        # cargar el guardado en «Nuevo análisis» (como el botón «Cargar»)
+        def cargar_app():
+            import streamlit as st
+            from analisis_gas import paginas as pg_
+            from analisis_ofertas import paginas
+            if "_id" in st.session_state:
+                st.session_state.cargado = pg_.cargar_analisis(st.session_state.pop("_id"))
+            paginas.pagina_nuevo_analisis()
+
+        with mock.patch("estilo._usuario", return_value="ana"):
+            at = AppTest.from_function(cargar_app, default_timeout=120)
+            at.session_state["_id"] = guardados[0]["id"]
+            at.run()
+            self.assertFalse(at.exception, at.exception)
+            self.assertTrue(at.session_state.cargado)
+            self.assertEqual(len(at.session_state.ag_estudio.ofertas), 4)
+            self.assertTrue(any("nº %d cargado" % guardados[0]["id"] in i.value
+                                for i in at.info))
+
+    def test_paginas_de_gas(self):
+        from streamlit.testing.v1 import AppTest
+
+        def app():
+            import streamlit as st
+            from analisis_ofertas import paginas
+            st.session_state.setdefault("cat_producto", "gas")
+            st.session_state.setdefault("pu_producto", "gas")
+            paginas.pagina_catalogo()
+            paginas.pagina_parametros()
+
+        import datos_mercado as dm
+        with mock.patch("estilo._usuario", return_value="ana"), \
+                mock.patch.object(dm, "congelar_gas", side_effect=dm.DatosMercado("sin fichero")):
+            at = AppTest.from_function(app, default_timeout=60).run()
+            self.assertFalse(at.exception, at.exception)
+            self.assertTrue(any("catálogo de gas está vacío" in i.value for i in at.info))
+            self.assertTrue(any("sin fichero" in w.value for w in at.warning))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -99,8 +99,9 @@ def _abrir(ruta: str):
 def abrir_registro(origen: str, id_):
     """Carga el registro en su módulo y abre la página."""
     if origen == "analisis":
+        from analisis_gas import paginas as gas_paginas
         from analisis_ofertas import paginas as ap
-        if ap.cargar_analisis(int(id_)):
+        if ap.cargar_analisis(int(id_)) or gas_paginas.cargar_analisis(int(id_)):
             _abrir("analisis-ofertas")
     elif origen == "solicitud":
         from ofertas import paginas as op
