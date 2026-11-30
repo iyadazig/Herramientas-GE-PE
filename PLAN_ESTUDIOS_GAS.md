@@ -116,13 +116,13 @@ Potencia y reactiva son solo de electricidad y no llevan selector.
 - **Excel de resultados en valores**: Resumen, Suministros, Parámetros utilizados, una hoja por oferta (por
   suministro, concepto y año) y detalle mensual.
 
-### Fase 6 · Integración con el resto de la plataforma
+### Fase 6 · Integración con el resto de la plataforma (hecha)
 - Mi espacio: «Mis análisis en curso», ficha de cliente y calendario incluyen los de gas.
 - Supervisión: la tabla de trabajo distingue «Análisis de electricidad» y «Análisis de gas»; abrir y descargar.
 - Actividad: módulos «Solicitud de ofertas de gas» y «Análisis de ofertas de gas».
 - Al adjudicar un análisis de gas, su solicitud pasa a «Adjudicada».
 
-### Fase 7 · Pruebas y verificación
+### Fase 7 · Pruebas y verificación (hecha)
 - Copiar a `tests/` las pruebas de la plantilla (`test_motor_gas.py`, `caso_completo.py`; datos ficticios) y añadir:
   duración libre (12/24/36 = plantilla; 6, 18, 30 y 60 meses), IEH exento y mixto, curva FGE, regulados por año de
   gas, catálogo, y recorrido completo de las páginas con AppTest.

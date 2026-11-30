@@ -247,6 +247,13 @@ class BaseDeDatos(unittest.TestCase):
         self.assertEqual(len(almacen.listar_catalogo()), 2)
         almacen.actualizar_catalogo(id_cat, "ana", dict(ficha_, producto="electricidad"))
         self.assertEqual(almacen.catalogo(id_cat)["producto"], "gas")   # no cambia
+        # Supervisión: el producto en el tipo de cada registro
+        from supervision import datos as sd
+        hoy = dt.date.today()
+        tipos = {r["tipo"] for r in sd.trabajo(hoy, hoy, modulos=[sd.ANALISIS])}
+        self.assertTrue({"Análisis de gas", "Análisis de electricidad", "Alta en el catálogo de gas",
+                         "Alta en el catálogo de electricidad",
+                         "Actualización del análisis de gas"} <= tipos, tipos)
 
     def test_base_antigua_sin_producto(self):
         """Una base de datos de antes: lo guardado queda como electricidad, sin tocar nada más."""

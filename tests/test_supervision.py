@@ -167,7 +167,8 @@ class Datos(Base):
                          ("Adjudicada", "luis", b"c", b"x", b"%PDF"))
         registros = sd.trabajo(HOY, HOY, modulos=[sd.ANALISIS])
         self.assertEqual(sorted(r["tipo"] for r in registros),
-                         ["Actualización del análisis", "Análisis de ofertas"])
+                         ["Actualización del análisis de electricidad",
+                          "Análisis de electricidad"])
         self.assertIn("mejor: Comercializadora A", registros[0]["resultado"])
         contactos = almacen.contactos_comercializadoras()
         self.assertEqual(contactos["COMERCIALIZADORA A"]["gestor"], "Ana Nueva")

@@ -103,6 +103,7 @@ def trabajo(desde, hasta, usuarios=None, modulos=None):
                 tipo="Seguimiento de solicitud", descripcion=descripcion, cups=r["cups"],
                 resultado=r["estado"], origen="solicitud", id=r["id"]))
     for r in almacen.listar_analisis(limite=LIMITE):
+        producto = "gas" if r.get("producto") == "gas" else "electricidad"
         descripcion = " · ".join(x for x in (r["ref"], r["cliente"]) if x)
         resultado = "%s · %s oferta%s%s" % (
             r["estado"], r["ofertas"] or 0, "" if r["ofertas"] == 1 else "s",
@@ -110,26 +111,28 @@ def trabajo(desde, hasta, usuarios=None, modulos=None):
         if _dentro(r["fecha"], desde, hasta):
             filas.append(dict(
                 fecha=r["fecha"], usuario=r["usuario"], modulo=ANALISIS,
-                tipo="Análisis de ofertas", descripcion=descripcion, cups=r["cups"],
+                tipo="Análisis de %s" % producto, descripcion=descripcion, cups=r["cups"],
                 resultado=resultado, origen="analisis", id=r["id"]))
         if r["actualizado"] and _dentro(r["actualizado"], desde, hasta):
             filas.append(dict(
                 fecha=r["actualizado"], usuario=r["actualizado_por"], modulo=ANALISIS,
-                tipo="Actualización del análisis", descripcion=descripcion, cups=r["cups"],
+                tipo="Actualización del análisis de %s" % producto, descripcion=descripcion,
+                cups=r["cups"],
                 resultado=resultado, origen="analisis", id=r["id"]))
     for r in almacen.listar_catalogo(incluir_bajas=True):
+        producto = "gas" if r.get("producto") == "gas" else "electricidad"
         descripcion = " · ".join(x for x in (r["comercializadora"], r["nombre"]) if x)
         resultado = "%s · %s meses · versión %s · %s" % (r["modalidad"], r["duracion"],
                                                          r["version"], r["estado"])
         if _dentro(r["fecha"], desde, hasta):
             filas.append(dict(
                 fecha=r["fecha"], usuario=r["usuario"], modulo=ANALISIS,
-                tipo="Alta en el catálogo de ofertas", descripcion=descripcion, cups="",
+                tipo="Alta en el catálogo de %s" % producto, descripcion=descripcion, cups="",
                 resultado=resultado, origen="catalogo", id=r["id"]))
         if r["actualizado"] and _dentro(r["actualizado"], desde, hasta):
             filas.append(dict(
                 fecha=r["actualizado"], usuario=r["actualizado_por"], modulo=ANALISIS,
-                tipo="Cambio en el catálogo de ofertas", descripcion=descripcion, cups="",
+                tipo="Cambio en el catálogo de %s" % producto, descripcion=descripcion, cups="",
                 resultado=resultado, origen="catalogo", id=r["id"]))
     for r in almacen.listar_estudios_potencia(limite=LIMITE):
         if _dentro(r["fecha"], desde, hasta):

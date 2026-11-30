@@ -238,6 +238,14 @@ pago. La factura y la curva no salen del PC.
     ofertas, Coste por suministro, una hoja por oferta, Coste mensual y Parámetros). Se preparan en
     «8. Guardar» y se guardan con el análisis. `parametros.py`: tablas de «Parámetros utilizados»
     sin Streamlit. Las variaciones del motor son fracciones: en pantalla, `paginas.pct`.
+  - Comprobado con la plantilla Excel: `python -m herramientas.comparar_plantilla_gas ESTUDIO.xlsx`
+    lee un estudio de la plantilla (con `importar_plantilla` de `..\Plantilla_estudios_gas`), lo
+    calcula con el motor y con el modelo de la app y lo compara con la hoja «Cálculo» (actual por
+    suministro y total, cada oferta por año, actual en sus fechas y por suministro). Su prueba
+    (`tests/test_comparar_plantilla_gas.py`, solo en local con Excel) rellena la plantilla con el
+    caso ficticio, la recalcula con Excel y todo cuadra al céntimo.
+  - Supervisión y Mi trabajo: «Análisis de gas» / «de electricidad», «Alta en el catálogo de
+    gas»…; Mi panel («Mis análisis en curso») con la columna Producto.
   - Datos de ejemplo (ficticios): `python -m herramientas.datos_ejemplo --carpeta CARPETA` guarda
     una solicitud completa de electricidad y otra de gas y un análisis de cada una con informes
     (pide `--forzar` si la carpeta es la de datos por defecto).

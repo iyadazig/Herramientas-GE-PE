@@ -652,7 +652,8 @@ def datos_bloque(clave: str, f: Fuente, hoy: dt.date, u: dict, usuario: str, nom
                               "_id": r["id"]})
         return sorted(filas, key=lambda x: x["Días"])
     if clave == "analisis":
-        return [{"Nº": r["id"], CLIENTE: r.get("cliente"), "Ref.": r.get("ref"),
+        return [{"Nº": r["id"], "Producto": "Gas" if r.get("producto") == "gas"
+                 else "Electricidad", CLIENTE: r.get("cliente"), "Ref.": r.get("ref"),
                  "Inicio": fecha(r.get("inicio")), "Ofertas": r.get("ofertas"),
                  "Actualizado": fecha(r.get("actualizado") or r.get("fecha")),
                  "_origen": "analisis", "_id": r["id"]}
