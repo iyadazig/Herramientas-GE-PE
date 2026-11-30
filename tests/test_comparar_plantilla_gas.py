@@ -31,7 +31,7 @@ def _hay_excel() -> bool:
 class CompararConLaPlantilla(unittest.TestCase):
     def test_caso_completo_cuadra(self):
         import openpyxl
-        import win32com.client  # noqa: F401 (solo para saber si está)
+        import win32com.client
         from caso_gas import CAMBIOS_2028, CURVA_L, INICIO, caso
         imp, original = cpg._importador(cpg.PLANTILLA)
         sys.path.insert(0, str(cpg.PLANTILLA / "tests"))
