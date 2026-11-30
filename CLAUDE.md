@@ -82,8 +82,14 @@ pago. La factura y la curva no salen del PC.
 - **API de Gemweb**: `gemweb_extractor/paginas.py`, convertido de `API_Gemweb/app.py` (una función por
   operación: inventario, consumo por periodo, telelecturas, descarga masiva por CUPS,
   coste/consumo mensual, optimización de potencia, incoherencias, factura calculada).
-- **Ofertas** (grupo del menú; la actividad sigue anotando «Solicitud de ofertas» y «Análisis
-  de ofertas» por separado).
+- **Estudios** (grupo del menú, antes «Ofertas» y «Estudio de potencia»). Lista única, por
+  tarea: Nueva solicitud (→ Solicitudes guardadas), Nuevo análisis (→ Análisis guardados,
+  Catálogo de ofertas), Estudio de potencia (→ Estudios de potencia guardados), Estudio de
+  reactiva (`estudio_reactiva/`, en preparación), Gestores comerciales y Parámetros utilizados.
+  El producto (electricidad o gas) se elige dentro de cada página, no en el menú. Se conservan
+  las rutas de antes (favoritos y enlaces de Mi espacio). La actividad sigue anotando
+  «Solicitud de ofertas», «Análisis de ofertas» y «Estudio de potencia» por separado. Plan del
+  gas: `PLAN_ESTUDIOS_GAS.md`.
 - **Solicitud de ofertas**: `ofertas/paginas.py` (consulta Gemweb con las funciones de
   `gemweb_extractor/paginas.py`), `ofertas/solicitud.py` (formato del Excel) y `ofertas/correo.py`
   (texto del correo a las comercializadoras). Sección propia
@@ -220,7 +226,7 @@ pago. La factura y la curva no salen del PC.
     programa de escritorio, esa página descarga el `precios.json` del año.
   - `estudio_potencia/servicio.py`: lógica sin Streamlit (curvas subidas o de Gemweb, cálculo,
     tablas, PDF, empaquetar para guardar).
-  - `estudio_potencia/paginas.py`: «Nuevo estudio» y «Estudios guardados».
+  - `estudio_potencia/paginas.py`: «Estudio de potencia» y «Estudios de potencia guardados».
   - Lo primero son los CUPS: con 1 es individual y con varios, multipunto. Se buscan en el
     inventario de Gemweb, que rellena titular (razón social), denominación, dirección,
     tarifa, potencias y zona, y se descarga su curva. Los que no están se completan a mano y

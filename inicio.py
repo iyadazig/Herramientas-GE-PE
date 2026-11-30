@@ -23,6 +23,7 @@ from gemweb_extractor import paginas as gw
 from analisis_ofertas import paginas as analisis
 from analisis_ofertas import paginas_regulados as regulados
 from estudio_potencia import paginas as potencia
+from estudio_reactiva import paginas as reactiva
 from ofertas import paginas as ofertas
 from mi_espacio import paginas as mi_espacio
 from seguimiento import envios
@@ -71,11 +72,12 @@ def _estrella(contenedor, ruta):
 SUB_SSAA = "Comprobación del concepto de SSAA con los datos publicados por REE (ESIOS)"
 SUB_GEMWEB = "Consultas a la API de Gemweb"
 MI_ESPACIO = "Mi espacio"
-SEGUIMIENTO, SSAA, GEMWEB, OFERTAS, POTENCIA, SUPERVISION, ADMIN = (
-    "Seguimiento y Control", "Revisión de SSAA", "API de Gemweb", "Ofertas",
-    "Estudio de potencia", "Supervisión", "Administración")
-# modulos de la actividad (supervision) de las paginas de «Ofertas»
-SOLICITUD, ANALISIS = "Solicitud de ofertas", "Análisis de ofertas"
+SEGUIMIENTO, SSAA, GEMWEB, ESTUDIOS, SUPERVISION, ADMIN = (
+    "Seguimiento y Control", "Revisión de SSAA", "API de Gemweb", "Estudios",
+    "Supervisión", "Administración")
+# modulos de la actividad (supervision) de las paginas de «Estudios»
+SOLICITUD, ANALISIS, POTENCIA, REACTIVA = (
+    "Solicitud de ofertas", "Análisis de ofertas", "Estudio de potencia", "Estudio de reactiva")
 SUB_ANALISIS = "Valoración de las ofertas recibidas frente al contrato actual"
 SUB_SGC = "Seguimiento de facturas e informes de los clientes"
 _avisos = mi_espacio.contador()
@@ -142,8 +144,10 @@ menu = {
             (gw.pagina_simulacion_contrato, "Simulación de contrato",
              "gemweb-simulacion-contrato")), key=lambda p: p[1] in gw.AVISOS_GEMWEB)
     ],
-    OFERTAS: [
-        _pagina(ofertas.pagina_solicitud_ofertas, "Crear nueva solicitud",
+    # Estudios: el producto (electricidad o gas) se elige dentro de cada pagina, no en el menu.
+    # Las sangradas cuelgan de la anterior sin sangria (estilo.GRUPOS_MENU)
+    ESTUDIOS: [
+        _pagina(ofertas.pagina_solicitud_ofertas, "Nueva solicitud",
                 "Excel de solicitud de ofertas con los datos de Gemweb", "solicitud-ofertas",
                 SOLICITUD),
         _pagina(ofertas.pagina_solicitudes_guardadas, "Solicitudes guardadas",
@@ -156,6 +160,14 @@ menu = {
         _pagina(analisis.pagina_catalogo, "Catálogo de ofertas",
                 "Ofertas de catálogo del equipo: búscalas, revísalas y cárgalas en un análisis",
                 "catalogo-ofertas", ANALISIS),
+        _pagina(potencia.pagina_nuevo_estudio, "Estudio de potencia",
+                "Optimización de la potencia contratada (6.1TD y 3.0TD) con la curva de carga",
+                "estudio-potencia", POTENCIA),
+        _pagina(potencia.pagina_estudios_guardados, "Estudios de potencia guardados",
+                "Estudios de potencia guardados por el equipo", "estudios-potencia-guardados",
+                POTENCIA),
+        _pagina(reactiva.pagina_estudio_reactiva, "Estudio de reactiva",
+                "Estudio de la energía reactiva y su penalización", "reactiva", REACTIVA),
         _pagina(analisis.pagina_gestores, "Gestores comerciales",
                 "Nombres y emails de los gestores de las comercializadoras",
                 "gestores-comerciales", ANALISIS),
@@ -163,18 +175,11 @@ menu = {
                 "Términos regulados, mercado y apuntamientos con su fuente y fecha",
                 "parametros-utilizados", ANALISIS),
     ],
-    POTENCIA: [
-        _pagina(potencia.pagina_nuevo_estudio, "Nuevo estudio",
-                "Optimización de la potencia contratada (6.1TD y 3.0TD) con la curva de carga",
-                "estudio-potencia", POTENCIA),
-        _pagina(potencia.pagina_estudios_guardados, "Estudios guardados",
-                "Estudios de potencia guardados por el equipo", "estudios-potencia-guardados",
-                POTENCIA),
-    ],
 }
-ofertas.PAGINA_FORMULARIO = menu[OFERTAS][0]   # para «Cargar en el formulario»
-analisis.PAGINA_FORMULARIO = menu[OFERTAS][2]  # para «Cargar en Nuevo análisis»
-potencia.PAGINA_FORMULARIO = menu[POTENCIA][0]
+_estudios = {p.url_path: p for p in menu[ESTUDIOS]}
+ofertas.PAGINA_FORMULARIO = _estudios["solicitud-ofertas"]   # para «Cargar en el formulario»
+analisis.PAGINA_FORMULARIO = _estudios["analisis-ofertas"]   # para «Cargar en Nuevo análisis»
+potencia.PAGINA_FORMULARIO = _estudios["estudio-potencia"]
 if almacen.puede_supervisar(usuario):
     menu[SUPERVISION] = [
         _pagina(supervision.pagina_panel, "Panel del equipo",

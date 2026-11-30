@@ -1029,7 +1029,7 @@ def _gestor(o: mo.Oferta, c2, c3, k: str):
     anterior = st.session_state.get(k + "gestor_prev")
     elegido = _sel(c2, "Gestor de la comercializadora", opciones, o.gestor or "", k + "gestor",
                    format_func=ver, help="Escribe para buscar. Se rellena su email. Los "
-                                         "gestores se gestionan en Ofertas → Gestores "
+                                         "gestores se gestionan en Estudios → Gestores "
                                          "comerciales.")
     nuevo = elegido == NUEVO_GESTOR
     if nuevo:
@@ -1048,7 +1048,7 @@ def _gestor(o: mo.Oferta, c2, c3, k: str):
         c2.success(aviso, icon=":material/check_circle:")
     if nuevo and c2.button("Guardar gestor", key=k + "gestor_guardar", type="primary",
                            icon=":material/person_add:",
-                           help="Lo da de alta en Ofertas → Gestores comerciales con esta "
+                           help="Lo da de alta en Estudios → Gestores comerciales con esta "
                                 "comercializadora y lo deja elegido en la oferta."):
         if not o.gestor:
             c2.error("Escribe el nombre del gestor.")

@@ -30,8 +30,7 @@ COLOR_VEREDICTO = {"CORRECTO": VERDE, "FACTURADO DE MÁS": GRANATE,
                    "FACTURADO DE MENOS": AMBAR}
 
 MODULOS_MENU = {"Mi espacio": "miespacio", "Seguimiento y Control": "seguimiento", "Revisión de SSAA": "ssaa",
-                "API de Gemweb": "gemweb", "Ofertas": "ofertas",
-                "Estudio de potencia": "potencia",
+                "API de Gemweb": "gemweb", "Estudios": "ofertas",
                 "Supervisión": "supervision", "Administración": "admin"}
 LINEA_MENU = "#D9B8B8"        # granate muy claro: linea bajo cada modulo del menu
 
@@ -219,9 +218,11 @@ GRUPOS_MENU = [
      "seguimiento-bajas"],
     # Enviar Informes Sgto.
     ["seguimiento-incidencias", "seguimiento-envios", "seguimiento-contactos-envio"],
-    # Ofertas: Crear nueva solicitud y Nuevo análisis (Parámetros utilizados, al mismo nivel)
+    # Estudios: Nueva solicitud, Nuevo análisis y Estudio de potencia (Estudio de reactiva,
+    # Gestores comerciales y Parámetros utilizados, al mismo nivel que ellas)
     ["solicitudes-guardadas"],
-    ["analisis-guardados", "catalogo-ofertas"]]
+    ["analisis-guardados", "catalogo-ofertas"],
+    ["estudios-potencia-guardados"]]
 
 
 def _css_grupos():
