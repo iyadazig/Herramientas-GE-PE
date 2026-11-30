@@ -122,6 +122,8 @@ pago. La factura y la curva no salen del PC.
     - se puede hacer una solicitud solo con la plantilla («Solicitud sin Gemweb») y mezclar
       suministros de Gemweb y manuales;
     - en el Excel, bajo el perfil de los consumos de plantilla, sale `so.NOTA_CONSUMO`.
+    - la columna Tarifa lleva una lista desplegable del producto (`pl.TARIFAS_ELECTRICIDAD`:
+      2.0TD a 6.4TD; `pl.TARIFAS_GAS`: RL.1 a RL.11); lo que viene de Gemweb no se cambia.
   - **Duración libre**: tantas alternativas de duración como se quiera (hasta 12), en meses
     desde el inicio o con fecha fin. Se guardan como fechas fin en
     `consideraciones["duraciones"]`; `so.plazos(c)` las lee y entiende las solicitudes antiguas

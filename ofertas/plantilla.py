@@ -23,6 +23,7 @@ import re
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
+from openpyxl.worksheet.datavalidation import DataValidation
 
 from ofertas import solicitud as so
 
@@ -42,6 +43,29 @@ CONSUMO_GAS = "Consumo (kWh)"
 MES, NOMBRE_MES = "Mes", "Nombre del mes"
 NOMBRES_MES = [m.capitalize() for m in so.MESES_LARGOS]
 TARIFA_ELECTRICA = re.compile(r"^(2\.0|3\.0|6\.[1-4])\s*TD", re.I)
+# desplegable de la columna Tarifa: tarifas de acceso eléctricas y peajes de gas (Circular CNMC
+# 6/2020: RL.1 a RL.11, los que acepta leer_plantilla)
+TARIFAS_ELECTRICIDAD = ["2.0TD", "3.0TD", "3.0TDVE", "6.1TD", "6.1TDVE", "6.2TD", "6.3TD",
+                        "6.4TD"]
+TARIFAS_GAS = ["RL.%d" % n for _, n in so.ESCALONES_RL]
+
+
+def tarifas(gas: bool) -> list:
+    return TARIFAS_GAS if gas else TARIFAS_ELECTRICIDAD
+
+
+def _desplegable_tarifa(ws, gas: bool) -> None:
+    """Lista desplegable en la columna Tarifa de la hoja Suministros (todas sus filas). Las
+    tarifas que ya vienen de Gemweb se quedan como están."""
+    col = get_column_letter([t for _, t in DATOS].index("Tarifa") + 1)
+    dv = DataValidation(type="list", formula1='"%s"' % ",".join(tarifas(gas)), allow_blank=True,
+                        showErrorMessage=True, errorTitle="Tarifa",
+                        error="Elige una tarifa de la lista (%s)." % (
+                            "peajes de gas RL.1 a RL.11" if gas else "tarifas de acceso"),
+                        showInputMessage=True, promptTitle="Tarifa",
+                        prompt="Elige la tarifa en la lista.")
+    ws.add_data_validation(dv)
+    dv.add("%s2:%s%d" % (col, col, max(ws.max_row, 2)))
 
 GRANATE, ROSA, GRIS = "970000", "F3D9D9", "F2F2F2"
 
@@ -90,6 +114,8 @@ def plantilla_excel(fichas, cups_sin_ficha=(), producto=so.ELECTRICIDAD) -> byte
         "3. Guarda el Excel y súbelo en la página de la solicitud. Antes de aplicarlo verás los "
         "cambios y, si falta algo, en qué pestaña y fila.",
         "",
+        "La tarifa se elige en la lista desplegable de su columna (%s)." % (
+            "peajes de gas RL.1 a RL.11" if gas else "tarifas de acceso 2.0TD a 6.4TD"),
         "Números con coma o punto decimal. La columna «Total kWh» y «Nombre del mes» son solo "
         "informativas.",
     ]
@@ -114,6 +140,7 @@ def plantilla_excel(fichas, cups_sin_ficha=(), producto=so.ELECTRICIDAD) -> byte
         ws.append([None] * (len(_columnas_suministros(gas)) - 1) + [MANUAL])
     for fila in ws.iter_rows(min_row=2):
         fila[-1].fill = PatternFill("solid", fgColor=GRIS)
+    _desplegable_tarifa(ws, gas)
 
     wc = wb.create_sheet(HOJA_CONSUMOS)
     _cabecera(wc, _columnas_consumos(gas), {"CUPS": 25, NOMBRE_MES: 14})

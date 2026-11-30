@@ -83,6 +83,29 @@ class Plantilla(unittest.TestCase):
         self.assertEqual(c.max_row, 1 + 24)                  # 12 meses x 2 CUPS
         self.assertEqual([c.cell(2, n).value for n in range(1, 5)], [CUPS1, 1, "Enero", 100])
 
+    def test_desplegable_de_tarifas(self):
+        """Columna Tarifa con la lista del producto en todas las filas (también las vacías
+        para añadir suministros); las que vienen de Gemweb no se tocan."""
+        for producto, ficha_, esperadas in (
+                (so.ELECTRICIDAD, ficha(CUPS1), ["2.0TD", "3.0TD", "3.0TDVE", "6.1TD", "6.1TDVE",
+                                                 "6.2TD", "6.3TD", "6.4TD"]),
+                (so.GAS, dict(suministro_gas(CUPS1), tarifa="RLTB.5"),
+                 ["RL.%d" % n for n in range(1, 12)])):
+            wb = openpyxl.load_workbook(io.BytesIO(pl.plantilla_excel([ficha_], [CUPS2],
+                                                                      producto)))
+            s = wb[pl.HOJA_SUMINISTROS]
+            dv = s.data_validations.dataValidation
+            self.assertEqual(len(dv), 1, producto)
+            self.assertEqual(dv[0].type, "list")
+            self.assertEqual(dv[0].formula1.strip('"').split(","), esperadas)
+            self.assertEqual(str(dv[0].sqref), "G2:G%d" % s.max_row)
+            self.assertEqual(s.cell(1, 7).value, "Tarifa")
+            self.assertEqual(s.cell(2, 7).value, ficha_["tarifa"])      # la de Gemweb, igual
+            # cada tarifa de la lista se lee bien al subir la plantilla
+            for t in esperadas:
+                self.assertTrue(so.grupo_rl(t) if producto == so.GAS
+                                else pl.TARIFA_ELECTRICA.match(t), t)
+
     def test_sin_cambios_no_cambia_nada(self):
         contenido = pl.plantilla_excel([ficha(CUPS1)], [CUPS2], so.ELECTRICIDAD)
         leido = pl.leer_plantilla(contenido, so.ELECTRICIDAD)
