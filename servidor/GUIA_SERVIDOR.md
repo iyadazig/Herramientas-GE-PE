@@ -149,8 +149,14 @@ fichas, lectura de PDF).
 
 ## 9. Actualizar la aplicación
 
+La base de datos (`revisor_ssaa.db`) no está en git: `git pull` y el cambio de rama no la
+tocan. Aun así, se hace siempre una copia antes de actualizar (si algo sale mal, se restaura
+como en el apartado 10). Los cambios de tablas de las versiones nuevas solo añaden columnas o
+tablas (`almacen._migrar`); nunca borran datos.
+
 ```bat
 cd D:\GEyPE\Herramientas_GEYPE
+python almacen.py --copia D:\GEyPE\Herramientas_GEYPE\copias_seguridad
 git pull
 python -m pip install -r requirements.txt
 schtasks /End /TN "Herramientas GEYPE - servidor"

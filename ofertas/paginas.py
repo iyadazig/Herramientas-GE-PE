@@ -92,41 +92,81 @@ CLAVES_FORMULARIO = (["sol_ref", "sol_fecha", "sol_gestor", "sol_tel", "sol_emai
                      + ["sol_opg_" + o for o in TIPOLOGIAS_GAS])
 
 
+def _nombre_producto(p: str) -> str:
+    return "Gas natural" if p == so.GAS else "Electricidad"
+
+
+# producto con el que se abre la pagina la proxima vez (lo fijan Mi espacio y «Empezar una
+# solicitud nueva»; no empieza por «sol_» para que _limpiar_formulario no lo borre)
+PRODUCTO_PEDIDO = "solicitud_producto"
+
+
+def _producto_inicial() -> str:
+    """Producto con el que sale el selector: el de la solicitud cargada, el pedido desde otra
+    pagina o, si no, electricidad."""
+    guardado = st.session_state.get("sol_valores", {}).get("sol_producto")
+    if guardado in so.PRODUCTOS:
+        return guardado
+    cargada = st.session_state.get("sol_cargada")
+    if cargada and cargada.get("fichas"):
+        return cargada["fichas"][0].get("tipo") or so.ELECTRICIDAD
+    pedido = st.session_state.get(PRODUCTO_PEDIDO)
+    return pedido if pedido in so.PRODUCTOS else so.ELECTRICIDAD
+
+
+def selector_producto() -> str:
+    """Electricidad | Gas al principio de la pagina. Todo lo de debajo se adapta al producto."""
+    productos = list(so.PRODUCTOS)
+    if st.session_state.get("sol_producto") not in productos:
+        st.session_state.pop("sol_producto", None)
+        st.session_state.sol_producto = _producto_inicial()
+    producto = st.radio("Producto", productos, key="sol_producto", horizontal=True,
+                        format_func=_nombre_producto,
+                        help="Una solicitud es de un solo producto. Tras buscar en Gemweb, se "
+                             "avisa si los suministros son del otro.")
+    # Streamlit olvida el control al cambiar de pagina: asi vuelve con el mismo producto
+    st.session_state[PRODUCTO_PEDIDO] = producto
+    return producto
+
+
+def _empezar_nueva():
+    """Vacía el formulario conservando el producto elegido."""
+    producto = st.session_state.get("sol_producto")
+    _limpiar_formulario()
+    st.session_state[PRODUCTO_PEDIDO] = producto
+
+
 def pagina_solicitud_ofertas():
+    producto = selector_producto()
     cargada = st.session_state.get("sol_cargada")
     if cargada:
         st.info(f"Solicitud nº {cargada['id']} cargada (Ref. {cargada['ref'] or '—'}, guardada "
                 f"por {cargada['usuario']} el {cargada['fecha']}). Cambia lo que necesites; al "
                 "guardar eliges si la sobrescribes o la guardas como una versión nueva.")
-        if st.button("Empezar una solicitud nueva"):
-            _limpiar_formulario()
-            st.rerun()
+        st.button("Empezar una solicitud nueva", on_click=_empezar_nueva)
         # la propia solicitud cargada (en la sesion): la plantilla puede cambiar sus fichas
         cargada.setdefault("clave", ("guardada", cargada["id"]))
         seccion_solicitud_ofertas(cargada)
         return
 
-    st.markdown("Prepara el Excel de **solicitud de ofertas** de varios suministros a la vez, "
-                "de electricidad o de gas natural: datos del suministro, potencias (o, en gas, "
-                "caudal diario Qd) de su última factura y perfil de consumo de los últimos 12 "
-                "meses, sacados de Gemweb. Para usar otros consumos o añadir suministros que no "
-                "están en Gemweb, usa la plantilla Excel (aquí abajo o tras buscar en Gemweb).")
+    gas = producto == so.GAS
+    st.markdown("Prepara el Excel de **solicitud de ofertas de %s** de varios suministros a la "
+                "vez: datos del suministro, %s de su última factura y perfil de consumo de los "
+                "últimos 12 meses, sacados de Gemweb. Para usar otros consumos o añadir "
+                "suministros que no están en Gemweb, usa la plantilla Excel (aquí abajo o tras "
+                "buscar en Gemweb)." % (("gas natural", "caudal diario Qd") if gas else
+                                        ("electricidad", "potencias")))
     res = st.session_state.get("solicitud_ofertas")
     if res and res.get("sin_gemweb"):
         st.info("Solicitud con los suministros de la plantilla (sin Gemweb).")
-        if st.button("Empezar una solicitud nueva"):
-            _limpiar_formulario()
-            st.rerun()
+        st.button("Empezar una solicitud nueva", on_click=_empezar_nueva)
         seccion_solicitud_ofertas(res)
         return
     with st.expander("Solicitud sin Gemweb: todos los suministros con la plantilla Excel"):
-        st.caption("Para clientes o suministros que no están en Gemweb. Descarga la plantilla, "
-                   "rellena los suministros y sus consumos mes a mes y súbela.")
-        producto = st.radio("Producto", list(so.PRODUCTOS), horizontal=True,
-                            key="sol_pl_producto",
-                            format_func=lambda p: "Gas natural" if p == so.GAS
-                            else "Electricidad")
-        fichas = _subir_plantilla([], [], producto, "sol_pl_inicio")
+        st.caption("Para clientes o suministros que no están en Gemweb. Descarga la plantilla "
+                   "de %s, rellena los suministros y sus consumos mes a mes y súbela."
+                   % _nombre_producto(producto).lower())
+        fichas = _subir_plantilla([], [], producto, "sol_pl_inicio_" + producto)
         if fichas:
             st.session_state.solicitud_ofertas = {
                 "clave": ("plantilla", len(fichas)), "fichas": fichas, "sin_gemweb": True,
@@ -272,14 +312,10 @@ def bloque_plantilla(res: dict) -> None:
         st.caption("La plantilla sale con los datos y el consumo mes a mes de cada suministro. "
                    "Cambia lo que quieras (lo que dejes igual se queda) o añade suministros que "
                    "no están en Gemweb, y súbela.")
-        tipos = {f.get("tipo") or so.ELECTRICIDAD for f in fichas}
-        if len(tipos) == 1:
-            producto = tipos.pop()
-        else:
-            producto = res.get("producto") or st.radio(
-                "Producto", list(so.PRODUCTOS), horizontal=True, key="sol_pl_producto2",
-                format_func=lambda p: "Gas natural" if p == so.GAS else "Electricidad")
-        nuevas = _subir_plantilla(fichas, sin_ficha, producto, "sol_pl_%d" % hash(res["clave"]))
+        # la plantilla, en el formato del producto elegido al principio de la pagina
+        producto = st.session_state.get("sol_producto") or so.ELECTRICIDAD
+        nuevas = _subir_plantilla(fichas, sin_ficha, producto,
+                                  "sol_pl_%d_%s" % (hash(res["clave"]), producto))
         if nuevas is not None:
             res.setdefault("fichas_gemweb", fichas)
             res["fichas"] = nuevas
@@ -612,15 +648,15 @@ def seccion_solicitud_ofertas(res: dict) -> None:
                               help="El del usuario conectado. Si sale vacío, un administrador "
                                    "puede añadirlo en Administración → Usuarios.",
                               **_valor("sol_email", usuario.get("email") or ""))
-        productos = list(so.PRODUCTOS)
-        producto = st.selectbox(
-            "Producto", productos, key="sol_producto",
-            format_func=lambda p: "Gas natural" if p == so.GAS else "Electricidad",
-            help="Sale elegido según el tipo de suministro de Gemweb.",
-            **_indice("sol_producto", productos, tipos[0]))
+    # el producto se elige al principio de la pagina (selector_producto)
+    producto = st.session_state.get("sol_producto") or so.ELECTRICIDAD
     if producto != tipos[0]:
-        st.warning("Según Gemweb, estos suministros son de "
-                   f"{'gas' if tipos[0] == so.GAS else 'electricidad'}. Comprueba el producto.")
+        a1, a2 = st.columns([3, 1], vertical_alignment="center")
+        a1.warning(f"Según Gemweb, estos suministros son de {_nombre_producto(tipos[0]).lower()}"
+                   f" y la solicitud es de {_nombre_producto(producto).lower()}. Comprueba el "
+                   "producto.")
+        a2.button(f"Cambiar a {_nombre_producto(tipos[0]).lower()}", key="sol_cambiar_producto",
+                  on_click=lambda: st.session_state.update(sol_producto=tipos[0]))
     gas = producto == so.GAS
     st.markdown("**Periodo para la recepción de las ofertas**")
     c1, c2, c3 = st.columns(3)
@@ -772,7 +808,7 @@ def seccion_solicitud_ofertas(res: dict) -> None:
         st.session_state.sol_guardada = id_sol
     if st.session_state.get("sol_guardada"):
         st.success(f"Solicitud guardada con el nº {st.session_state.sol_guardada}. Está en "
-                   "«Solicitud de ofertas → Solicitudes guardadas».")
+                   "«Estudios → Solicitudes guardadas».")
     if listo and st.session_state.get("sol_ver_correo"):
         st.markdown("#### Texto para el correo")
         st.caption("Cópialo con el botón de la esquina del recuadro y pégalo en el correo. Se "
@@ -827,6 +863,24 @@ def _fecha_hora(iso: str) -> str:
     return datetime.fromisoformat(iso).strftime("%d-%m-%Y %H:%M") if iso else ""
 
 
+TODOS = "Todos"
+
+
+def producto_guardada(s: dict) -> str:
+    """Producto de una solicitud guardada (las de antes de haber gas, electricidad)."""
+    return so.GAS if s.get("producto") == so.GAS else so.ELECTRICIDAD
+
+
+def filtrar_guardadas(solicitudes: list, buscar: str = "", estados=(),
+                      producto: str = TODOS) -> list:
+    """Solicitudes guardadas que pasan los filtros (texto en minúsculas, estados y producto)."""
+    return [s for s in solicitudes
+            if (not estados or s["estado"] in estados)
+            and (producto == TODOS or producto_guardada(s) == producto)
+            and (not buscar or buscar in " ".join(str(s.get(k) or "") for k in (
+                "cliente", "cups", "ref", "comercializadoras")).lower())]
+
+
 def pagina_solicitudes_guardadas():
     solicitudes = almacen.listar_solicitudes()
     if not solicitudes:
@@ -834,17 +888,17 @@ def pagina_solicitudes_guardadas():
                 "solicitud», al final de «Nueva solicitud».")
         return
     nombres = {u["usuario"]: u["nombre"] for u in almacen.listar_usuarios()}
-    c1, c2 = st.columns([2, 1])
+    c1, c2, c3 = st.columns([2, 1, 1])
     buscar = c1.text_input("Buscar por cliente, CUPS, Ref. o comercializadora").strip().lower()
     estados = c2.multiselect("Estado", ESTADOS)
-    filtradas = [s for s in solicitudes
-                 if (not estados or s["estado"] in estados)
-                 and (not buscar or buscar in " ".join(str(s.get(k) or "") for k in (
-                     "cliente", "cups", "ref", "comercializadoras")).lower())]
+    producto = c3.radio("Producto", [TODOS] + list(so.PRODUCTOS), horizontal=True,
+                        key="solg_producto",
+                        format_func=lambda p: p if p == TODOS else _nombre_producto(p))
+    filtradas = filtrar_guardadas(solicitudes, buscar, estados, producto)
     tabla = pd.DataFrame([{
         "Nº": s["id"], "Guardada": _fecha_hora(s["fecha"]),
         "Usuario": nombres.get(s["usuario"], s["usuario"]), "Ref.": s["ref"],
-        "Producto": "Gas natural" if s.get("producto") == so.GAS else "Electricidad",
+        "Producto": _nombre_producto(producto_guardada(s)),
         "Cliente/Grupo": s["cliente"], "Suministros": s["suministros"],
         "Consumo anual kWh": s["consumo"], "Recepción desde": s["recepcion_desde"],
         "Recepción hasta": s["recepcion_hasta"], "Estado": s["estado"],

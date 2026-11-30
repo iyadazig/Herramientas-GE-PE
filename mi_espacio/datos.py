@@ -506,6 +506,28 @@ def buscar(f: Fuente, tipo: str, valor: str) -> dict:
     return {"suministros": sums, "cups": cups, "clientes": {c for c in clientes if c}}
 
 
+TIPO_SUMINISTRO = "Tipo suministro"
+
+
+def producto_suministro(datos: dict):
+    """'gas', 'electricidad' o None según la columna «Tipo suministro» del cuadro."""
+    t = _texto(datos.get(TIPO_SUMINISTRO)).lower()
+    if "gas" in t:
+        return "gas"
+    if "electric" in t or "eléctric" in t or "luz" in t:
+        return "electricidad"
+    return None
+
+
+def producto_de_cups(suministros: list, cups) -> "str | None":
+    """Producto de esos CUPS en el cuadro de Seguimiento si todos los que tienen tipo dicen lo
+    mismo (None si no se sabe o si se mezclan)."""
+    buscados = {cups20(c) for c in cups if c}
+    productos = {producto_suministro(s["datos"]) for s in suministros
+                 if cups20(s["datos"].get(CUPS)) in buscados} - {None}
+    return productos.pop() if len(productos) == 1 else None
+
+
 def ficha(f: Fuente, encontrado: dict) -> dict:
     """Todo lo guardado de esos CUPS o clientes en cada módulo."""
     cups, clientes = encontrado["cups"], {c.lower() for c in encontrado["clientes"]}

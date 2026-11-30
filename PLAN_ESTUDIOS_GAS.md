@@ -43,7 +43,7 @@ Potencia y reactiva son solo de electricidad y no llevan selector.
 
 ## Fases
 
-### Fase 0 · Reorganizar el menú (sin cambiar funciones)
+### Fase 0 · Reorganizar el menú (hecha)
 - `inicio.py`: `OFERTAS` + `POTENCIA` pasan a un solo módulo `ESTUDIOS = "Estudios"` con el orden de arriba. Cambian
   los títulos «Crear nueva solicitud» → «Nueva solicitud», «Nuevo estudio» → «Estudio de potencia» y «Estudios
   guardados» → «Estudios de potencia guardados». Se añade «Estudio de reactiva» (página «En preparación»).
@@ -51,7 +51,7 @@ Potencia y reactiva son solo de electricidad y no llevan selector.
   potencia» → `potencia`).
 - Comprobar: todas las rutas existen, los favoritos guardados siguen abriéndose y el menú plegable funciona.
 
-### Fase 1 · Producto en las páginas de solicitudes
+### Fase 1 · Producto en las páginas de solicitudes (hecha)
 - «Nueva solicitud» ya tiene el desplegable «Producto», preseleccionado con `tipus_submin` de Gemweb. Se pasa al
   principio de la página como selector visible (Electricidad | Gas) y todo lo de debajo se adapta.
 - «Solicitudes guardadas»: filtro de producto (la columna ya existe). «Cargar en el formulario» fija el producto.
@@ -135,6 +135,18 @@ Potencia y reactiva son solo de electricidad y no llevan selector.
 Rama `estudios-gas` desde `mi-espacio` (lleva trabajo que aún no está en `main`), un commit por fase. Las fases 0 y 1 se pueden publicar solas (solo cambian
 el menú y las solicitudes). La opción «Gas» de «Nuevo análisis» se activa cuando esté terminada; hasta entonces sale
 deshabilitada con «En preparación».
+
+## Datos guardados en la oficina (todas las fases)
+- La base de datos no está en git (`*.db` en `.gitignore`): instalar la rama no la sustituye.
+- Antes de actualizar, copia manual (`python almacen.py --copia …`, `servidor/GUIA_SERVIDOR.md` § 9).
+- Los cambios de tablas solo **añaden** columnas o tablas en `almacen._migrar` (`ALTER TABLE … ADD COLUMN`,
+  `CREATE TABLE IF NOT EXISTS`), con valor por defecto para lo ya guardado (`producto = 'electricidad'`).
+  Nunca se borran, renombran ni reescriben tablas o filas existentes.
+- Lo guardado sigue leyéndose igual: las solicitudes sin producto son de electricidad; los análisis y el
+  catálogo de electricidad no cambian de formato.
+- Cada fase que toque tablas se prueba antes con una **copia** de la base de datos de la oficina (abrirla, listar
+  solicitudes, análisis, estudios y catálogo, y comparar recuentos antes y después de la migración).
+- Fases 0 y 1: no cambian ninguna tabla.
 
 ## Supuestos (confírmalos o corrígelos)
 1. Con duración libre, los años de contrato que no tengan precio usan el del año anterior (como hoy años 2 y 3).

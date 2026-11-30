@@ -131,6 +131,10 @@ def acciones_cups(cups: list, id_solicitud=None, clave: str = "acc"):
         from ofertas import paginas as op
         op._limpiar_formulario()
         ss["gw_cups_texto"] = texto
+        # producto de la solicitud: el de esos suministros en el cuadro (si se sabe)
+        producto = P.producto_de_cups(_fuente().suministros, cups)
+        if producto:
+            ss[op.PRODUCTO_PEDIDO] = producto
         almacen.registrar_actividad(_yo().get("usuario"), MODULO, "Crear solicitud desde Mi espacio",
                                     f"{len(cups)} CUPS")
         _abrir("solicitud-ofertas")
