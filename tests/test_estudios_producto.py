@@ -92,5 +92,52 @@ class ProductoMiEspacio(unittest.TestCase):
         self.assertIsNone(P.producto_de_cups(sums, ["ES0031000000000002AB"]))  # sin tipo
 
 
+def _script_origen():
+    from unittest import mock
+    import streamlit as st
+    from analisis_ofertas import paginas as ap
+    sols = [{"id": 1, "producto": None, "usuario": "u", "fecha": "2026-11-30T10:00:00",
+             "ref": "E", "cliente": "CLIENTE E", "suministros": 1, "estado": "Preparada"},
+            {"id": 2, "producto": "gas", "usuario": "u", "fecha": "2026-11-30T10:00:00",
+             "ref": "G", "cliente": "CLIENTE G", "suministros": 1, "estado": "Preparada"}]
+    # la descarga se anota en la sesion: (contenido, nombre del fichero)
+    anotar = lambda *a, **k: st.session_state.update(descarga=(a[3], a[4]))  # noqa: E731
+    with mock.patch.object(ap.almacen, "listar_solicitudes", return_value=sols), \
+            mock.patch.object(ap.almacen, "listar_usuarios", return_value=[]), \
+            mock.patch.object(ap.estilo, "boton_descarga", side_effect=anotar):
+        ap._origen()
+
+
+class OrigenAnalisis(unittest.TestCase):
+    def _at(self, producto, modo):
+        at = AppTest.from_function(_script_origen)
+        at.session_state["ao_producto"] = producto
+        at.session_state["ao_modo_origen"] = modo
+        at.session_state["ao_f_usuarios"] = []
+        at.run()
+        self.assertFalse(at.exception)
+        return at
+
+    def test_plantilla_del_producto(self):
+        from ofertas import plantilla as pl
+        for producto in (so.ELECTRICIDAD, so.GAS):
+            at = self._at(producto, "Suministros de la plantilla Excel")
+            datos, nombre = at.session_state.descarga
+            self.assertEqual(nombre, "plantilla_suministros_%s.xlsx" % producto)
+            self.assertEqual(datos, pl.plantilla_excel([], (), producto))
+        self.assertNotEqual(pl.plantilla_excel([], (), so.GAS),
+                            pl.plantilla_excel([], (), so.ELECTRICIDAD))
+
+    def test_solicitudes_del_producto(self):
+        at = self._at(so.ELECTRICIDAD, "Una solicitud de ofertas guardada")
+        self.assertEqual(at.selectbox(key="ao_sol").options, ["Nº 1 · CLIENTE E · Ref. E · "
+                                                              "1 suministros · Preparada"])
+        at = self._at(so.GAS, "Una solicitud de ofertas guardada")
+        self.assertEqual(at.selectbox(key="ao_sol").value, 2)
+        # el analisis de gas aun no se puede crear
+        self.assertTrue(at.button[0].disabled)
+        self.assertIn("en preparación", at.info[0].value)
+
+
 if __name__ == "__main__":
     unittest.main()

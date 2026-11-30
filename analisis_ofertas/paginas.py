@@ -557,16 +557,40 @@ def filtrar_solicitudes(sols: list) -> list:
             for s in filtradas]), hide_index=True, use_container_width=True, height=min(
                 38 + 35 * len(filtradas), 300))
     return filtradas
+ELECTRICIDAD, GAS = "electricidad", "gas"
+PRODUCTOS = {ELECTRICIDAD: "Electricidad", GAS: "Gas natural"}
+# el analisis de gas (analisis_gas/) todavia no esta hecho: se puede descargar su plantilla
+# y ver sus solicitudes, pero no crear el analisis (PLAN_ESTUDIOS_GAS.md, fases 3 y 4)
+GAS_DISPONIBLE = False
+AVISO_GAS = ("El análisis de ofertas de gas está en preparación. Ya puedes descargar la "
+             "plantilla de suministros de gas y rellenarla; podrás crear el análisis cuando "
+             "esté terminado.")
+
+
+def producto_solicitud(s: dict) -> str:
+    """Producto de una solicitud guardada (las de antes de haber gas, electricidad)."""
+    return GAS if s.get("producto") == GAS else ELECTRICIDAD
+
+
 def _origen():
-    estilo.seccion(1, "Origen", "Solicitud de ofertas guardada o plantilla de suministros")
+    estilo.seccion(1, "Origen", "Producto, y solicitud de ofertas guardada o plantilla de "
+                                "suministros")
+    producto = st.radio("Producto", list(PRODUCTOS), horizontal=True, key="ao_producto",
+                        format_func=PRODUCTOS.get,
+                        help="Lo primero: de él dependen las solicitudes que se pueden elegir y "
+                             "el formato de la plantilla de suministros.")
+    gas = producto == GAS
+    if gas and not GAS_DISPONIBLE:
+        st.info(AVISO_GAS, icon=":material/construction:")
     modo = st.radio("Partir de", ["Una solicitud de ofertas guardada",
                                   "Suministros de la plantilla Excel"], horizontal=True,
                     key="ao_modo_origen", help=AY["origen"])
     if modo.startswith("Una solicitud"):
-        sols = [s for s in almacen.listar_solicitudes() if s.get("producto") != "gas"]
+        sols = [s for s in almacen.listar_solicitudes() if producto_solicitud(s) == producto]
         if not sols:
-            st.info("No hay solicitudes de electricidad guardadas. Crea una en «Crear nueva "
-                    "solicitud» (con los datos de Gemweb) o usa la plantilla de suministros.")
+            st.info(f"No hay solicitudes de {PRODUCTOS[producto].lower()} guardadas. Crea una "
+                    "en «Nueva solicitud» (con los datos de Gemweb) o usa la plantilla de "
+                    "suministros.")
             return
         sols = filtrar_solicitudes(sols)
         if not sols:
@@ -577,7 +601,7 @@ def _origen():
             f"Nº {i} · {por_id[i]['cliente'] or '—'}"
             + (f" · Ref. {por_id[i]['ref']}" if por_id[i]["ref"] else "")
             + f" · {por_id[i]['suministros']} suministros · {por_id[i]['estado']}"))
-        if st.button("Crear el análisis", type="primary"):
+        if st.button("Crear el análisis", type="primary", disabled=gas and not GAS_DISPONIBLE):
             sol = almacen.solicitud(elegida)
             with st.spinner("Preparando datos regulados, mercado y apuntamientos…"):
                 e = servicio.estudio_desde_solicitud(sol)
@@ -587,10 +611,16 @@ def _origen():
             st.rerun()
     else:
         from ofertas import plantilla as pl
-        st.caption("Descarga la plantilla, rellena los suministros y su consumo mes a mes por "
-                   "periodo, y súbela.")
-        estilo.boton_descarga(MODULO, st, "Descargar plantilla (Excel)", pl.plantilla_excel([]),
-                              "plantilla_suministros.xlsx", XLSX, key="ao_pl_descargar")
+        st.caption("Descarga la plantilla de %s, rellena los suministros y su consumo mes a "
+                   "mes%s, y súbela." % (PRODUCTOS[producto].lower(),
+                                         "" if gas else " por periodo"))
+        estilo.boton_descarga(MODULO, st, "Descargar plantilla de %s (Excel)"
+                              % PRODUCTOS[producto].lower(),
+                              pl.plantilla_excel([], (), producto),
+                              "plantilla_suministros_%s.xlsx" % producto, XLSX,
+                              key="ao_pl_descargar_" + producto)
+        if gas and not GAS_DISPONIBLE:
+            return
         c1, c2 = st.columns(2)
         cliente = c1.text_input("Cliente", key="ao_pl_cliente")
         inicio = c2.date_input("Inicio de suministro", format="DD-MM-YYYY", key="ao_pl_inicio",
@@ -1976,10 +2006,10 @@ def _guardar_y_descargas(e: mo.Estudio, res: dict, filas: list):
 def pagina_nuevo_analisis():
     e = _estudio()
     if e is None:
-        st.markdown("Valora las **ofertas de electricidad recibidas** frente al contrato actual "
-                    "con la metodología de la plantilla multipunto de GE&PE: fijo, indexado "
-                    "Pass-Pool y Pass-Through, cierres en OMIP, todos los modos de SSAA, "
-                    "cualquier duración y rondas.")
+        st.markdown("Valora las **ofertas recibidas** frente al contrato actual con la "
+                    "metodología de las plantillas multipunto de GE&PE. Electricidad: fijo, "
+                    "indexado Pass-Pool y Pass-Through, cierres en OMIP, todos los modos de "
+                    "SSAA, cualquier duración y rondas. Gas natural: en preparación.")
         _origen()
         return
     if st.session_state.get("ao_id"):

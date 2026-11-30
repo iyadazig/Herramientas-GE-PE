@@ -141,6 +141,9 @@ def acciones_cups(cups: list, id_solicitud=None, clave: str = "acc"):
     if c2.button("Nuevo análisis", key=clave + "_an", disabled=not id_solicitud,
                  help="Crea el análisis desde la solicitud de esta licitación." if id_solicitud
                  else "Primero hace falta una solicitud de ofertas guardada con estos CUPS."):
+        sol = almacen.solicitud(int(id_solicitud)) or {}
+        ss["ao_producto"] = ("gas" if sol.get("datos", {}).get("cabecera", {}).get(
+            "producto_tipo") == "gas" else "electricidad")
         ss["ao_modo_origen"] = "Una solicitud de ofertas guardada"
         ss["ao_f_usuarios"] = []
         ss["ao_sol"] = int(id_solicitud)
