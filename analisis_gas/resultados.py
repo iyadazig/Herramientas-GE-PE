@@ -1,0 +1,156 @@
+# -*- coding: utf-8 -*-
+"""
+RESULTADOS DEL ANÁLISIS DE OFERTAS DE GAS (sin Streamlit)
+=========================================================
+Tablas para la app y los informes, a partir de modelo.calcular (motor.estudio):
+    comparativa       una fila por oferta: primer año (coste, €/MWh, variación frente al contrato
+                      actual en esos días y ranking dentro de fijas o indexadas) y periodo total
+                      (media anual en su duración frente al contrato actual en los mismos días)
+    mejores           oferta de menor variación del primer año de cada tipo (Fija / Indexada)
+    coste_suministros coste del primer año de cada suministro con cada oferta y el actual
+    detalle_mensual   conceptos mes a mes de un suministro con una oferta (año 1)
+    coste_mensual     coste mensual de la cartera del actual y de las ofertas (gráficas)
+    escenarios        coste de cada oferta con la curva de MIBGAS × (1 + x)
+    rondas            evolución de cada comercializadora entre rondas
+"""
+
+import copy
+
+from analisis_gas import modelo as mo
+from analisis_gas import motor
+
+CONCEPTOS = [("energia", "Energía"), ("peaje_variable", "Término variable"),
+             ("otros_variables", "Otros variables"), ("termino_fijo", "Término fijo"),
+             ("fee", "Fee"), ("cuota_gts", "Cuota GTS"), ("tasa_cnmc", "Tasa CNMC"),
+             ("alquiler", "Alquiler"), ("ieh", "Impuesto sobre Hidrocarburos")]
+
+
+def comparativa(res: dict) -> list:
+    """Una fila por oferta, en el orden del ranking del primer año."""
+    filas = []
+    for r in res["ofertas"]:
+        o = r.get("objeto")
+        filas.append({
+            "n": r["n"], "oferta": r["oferta"], "objeto": o,
+            "comercializadora": o.comercializadora if o else r["oferta"],
+            "tipo": r["tipo"], "duracion": r["duracion_meses"], "inicio": r["fecha_inicio"],
+            "ronda": int(getattr(o, "ronda", 1) or 1), "validez": r.get("validez"),
+            "puntos_ofertados": r["puntos_ofertados"],
+            "anio1": r["total"], "actual_anio1": r["actual_mismo_periodo_anios"][0],
+            "eur_mwh": r["eur_mwh"], "variacion": r["variacion"],
+            "variacion_pct": r["variacion_pct"], "ahorro": r["ahorro"],
+            "ranking_anio1": r["ranking_anio1"],
+            "total_periodo": r["total_periodo"], "actual_total_periodo": r["actual_total_periodo"],
+            "media_periodo": r["media_periodo"], "actual_periodo": r["actual_mismo_periodo"],
+            "diferencia_periodo": r["diferencia_periodo"],
+            "diferencia_periodo_pct": r["diferencia_periodo_pct"],
+            "ranking_periodo": r["ranking_periodo"]})
+    return filas
+
+
+def mejores(filas: list) -> dict:
+    """{"Fija": fila, "Indexada": fila} de menor variación del primer año (o None)."""
+    return {t: min((f for f in filas if f["tipo"] == t), key=lambda f: f["variacion"],
+                   default=None) for t in ("Fija", "Indexada")}
+
+
+def coste_suministros(res: dict) -> list:
+    """Una fila por suministro: coste del primer año con el contrato actual (desde el inicio
+    del estudio) y con cada oferta (en sus fechas), y si la oferta lo incluye."""
+    filas = []
+    for nombre, act in res["actual"]["puntos"].items():
+        fila = {"suministro": nombre, "consumo": act["consumo"], "actual": act["total"],
+                "ofertas": {}}
+        for r in res["ofertas"]:
+            p = r["puntos"][nombre]
+            fila["ofertas"][r["n"]] = {"total": p["total"], "ofertado": p["ofertado"],
+                                       "eur_mwh": p["total"] / p["consumo"] * 1000
+                                       if p["consumo"] else 0.0}
+        filas.append(fila)
+    return filas
+
+
+def detalle_mensual(e: mo.EstudioGas, nombre_suministro: str, oferta: mo.OfertaGas = None
+                    ) -> list:
+    """Conceptos de cada mes del primer año de un suministro con una oferta (o con el contrato
+    actual si oferta es None), como la hoja «Detalle mensual» de la plantilla. Suma = año 1."""
+    s = next(x for x in e.suministros if x.nombre == nombre_suministro)
+    ini = (oferta.fecha_inicio if oferta and oferta.fecha_inicio else None) or e.fecha_inicio
+    pr = s.contrato_actual
+    if oferta is not None and s.nombre not in oferta.puntos_excluidos:
+        propio = oferta.precio_de(s)
+        if propio is not None and propio.definido():
+            pr = propio
+    cob = oferta.cobertura(1) if oferta is not None and pr is not s.contrato_actual else (0, 0)
+    par, curva = e.parametros(), e.curva()
+    filas = []
+    for k in range(12):
+        a, b = motor.sumar_meses(ini, k), motor.sumar_meses(ini, k + 1)
+        c = motor.coste_ventana(s, pr, par, curva, a, b, e.incluir_alquiler, anio=1,
+                                cobertura=cob)
+        filas.append(dict(c, desde=a, hasta=b))
+    return filas
+
+
+def coste_mensual(e: mo.EstudioGas, elegidas: list = None) -> dict:
+    """Coste mensual de la cartera (sin IVA) del contrato actual y de las ofertas elegidas
+    (OfertaGas; por defecto todas las calculables) durante su duración, para las gráficas.
+    {"meses": [(año, mes, desde)], "series": [{"nombre", "actual", "valores"}]}."""
+    par, curva = e.parametros(), e.curva()
+    ofertas = [o for o in (elegidas if elegidas is not None else e.ofertas) if o.calculable()]
+    n = max([12] + [int(o.duracion_meses or 12) for o in ofertas])
+    ini = e.fecha_inicio
+    meses = [motor.sumar_meses(ini, k) for k in range(n)]
+
+    def serie(precio_de, desde, duracion, cobertura):
+        valores = []
+        for k, a in enumerate(meses):
+            b = motor.sumar_meses(ini, k + 1)
+            if a < desde or a >= motor.sumar_meses(desde, duracion):
+                valores.append(None)
+                continue
+            anio = (k - ((desde.year - ini.year) * 12 + desde.month - ini.month)) // 12 + 1
+            total = 0.0
+            for s in e.suministros:
+                pr, cob = precio_de(s)
+                total += motor.coste_ventana(s, pr, par, curva, a, b, e.incluir_alquiler,
+                                             anio=max(1, anio),
+                                             cobertura=cobertura(max(1, anio)) if cob else (0, 0)
+                                             )["total"]
+            valores.append(total)
+        return valores
+
+    series = [{"nombre": "Contrato actual", "actual": True,
+               "valores": serie(lambda s: (s.contrato_actual, False), ini, n, None)}]
+    for o in ofertas:
+        def precio_de(s, o=o):
+            pr = o.precio_de(s)
+            if s.nombre in o.puntos_excluidos or pr is None or not pr.definido():
+                return s.contrato_actual, False
+            return pr, True
+        series.append({"nombre": f"{o.nombre} · {o.duracion_meses} M", "actual": False,
+                       "valores": serie(precio_de, o.fecha_inicio or ini,
+                                        int(o.duracion_meses or 12), o.cobertura)})
+    return {"meses": [(m.year, m.month, m) for m in meses], "series": series}
+
+
+def escenarios(e: mo.EstudioGas, variaciones=(-0.2, -0.1, 0.0, 0.1, 0.2)) -> list:
+    """Comparativa con todos los precios de la curva multiplicados por (1 + x).
+    [{"variacion": x, "filas": comparativa}]. Las fijas no cambian; las indexadas, sí."""
+    salida = []
+    for x in variaciones:
+        c = copy.deepcopy(e)
+        c.curva_manual = {f"{a}-{m:02d}": v * (1 + x) for (a, m), v in e.curva().items()
+                          if v is not None}
+        salida.append({"variacion": x, "filas": comparativa(mo.calcular(c))})
+    return salida
+
+
+def rondas(filas: list) -> list:
+    """Comercializadoras con más de una ronda: [{"comercializadora", "rondas": [filas]}]."""
+    por_com = {}
+    for f in filas:
+        por_com.setdefault((f["comercializadora"] or "").strip().upper(), []).append(f)
+    return [{"comercializadora": lista[0]["comercializadora"],
+             "rondas": sorted(lista, key=lambda f: (f["ronda"], f["duracion"]))}
+            for lista in por_com.values() if len({f["ronda"] for f in lista}) > 1]

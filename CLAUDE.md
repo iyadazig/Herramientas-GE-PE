@@ -204,6 +204,25 @@ pago. La factura y la curva no salen del PC.
   - Pruebas: `tests/test_analisis_calculo.py` (una rama de fórmula por caso, duraciones de 6,
     18, 33 y 60 meses), `test_apuntamientos.py`, `test_analisis_parametros.py`,
     `test_analisis_paginas.py` (tablas y recorrido completo con AppTest), con datos ficticios.
+- **Análisis de ofertas de gas** (`analisis_gas/`, en construcción: plan en `PLAN_ESTUDIOS_GAS.md`,
+  fases 4 y 5 pendientes: páginas e informes). Especificación: `..\Plantilla_estudios_gas`
+  (plantilla Excel v8 y `motor_gas.py`).
+  - `motor.py`: copia de `motor_gas.py` con **duración libre** (ventanas de 12 meses hasta la
+    duración, la última cortada; media anual del periodo = total × 12 / meses; años sin precio
+    = el anterior), IEH «Exento» y mixto (`pct_ieh`, el resto al tipo general) y el nº de cada
+    oferta en el resultado (`n`). Con 12/24/36 meses da lo mismo que el motor de la plantilla
+    (`tests/test_motor_gas.py` lo compara si está la carpeta; también los importes del Excel).
+  - `modelo.py`: `EstudioGas` (regulados y curva congelados, curva cambiada a mano) y
+    `OfertaGas` (nombre propio, gestor, ronda, índice MIBGAS/TTF/Brent —solo MIBGAS se
+    calcula—, condiciones, origen de catálogo); JSON de ida y vuelta; `calcular()`.
+  - `servicio.py`: desde una solicitud de gas o fichas de la plantilla (RL06/RLTB.6 → RL.6,
+    término «Variable» = por capacidad, IEH y su % de la solicitud), congelar regulados y
+    OMIP FGE, controles y resumen. `resultados.py`: comparativa, mejores, coste por
+    suministro, detalle mensual, coste mensual, escenarios MIBGAS ±X %, rondas.
+    `catalogo.py`: lo genérico de una oferta de gas. Pruebas: `tests/test_analisis_gas.py`.
+  - Mismas tablas que electricidad con la columna `producto` (`analisis_ofertas`,
+    `catalogo_ofertas`; lo antiguo es «electricidad»; no cambia al actualizar). Las páginas de
+    electricidad solo listan y cargan lo de electricidad.
 - **Datos regulados** (`datos_regulados.py` + `regulados/regulados.json`): peajes y cargos de las
   8 tarifas (2.0TD, 3.0TD, 3.0TDVE, 6.1TD, 6.1TDVE, 6.2-6.4TD), pagos por capacidad, pérdidas
   por tarifa (y por sistema si se quieren otras), SRAD, IEE y mínimos, impuesto municipal, FNEE,

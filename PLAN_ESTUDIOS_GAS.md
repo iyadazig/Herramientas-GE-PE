@@ -68,7 +68,7 @@ Potencia y reactiva son solo de electricidad y no llevan selector.
   motor (`curva_omip_meses`), caché propia y aviso de desactualizado. Se ignoran los diarios («FGE D …») y el spot.
   Meses más allá de lo cotizado: el último año cotizado, con aviso; se puede corregir a mano en el análisis.
 
-### Fase 3 · Motor de gas en la app (`analisis_gas/`)
+### Fase 3 · Motor de gas en la app (`analisis_gas/`) (hecha)
 - `motor.py`: copia de `motor_gas.py` v8 (sin la lectura de OMIP, que ya hace `datos_mercado`). Ampliaciones:
   1. **Duración libre**: ventanas de 12 meses desde el inicio de la oferta y una última parcial; precios y
      coberturas por año de contrato para tantos años como haga falta (vacío = el del año anterior); el contrato

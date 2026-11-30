@@ -193,6 +193,11 @@ def _migrar(con):
         con.execute("ALTER TABLE usuarios ADD COLUMN nombre_cuadro TEXT")
     if "obs" not in {r["name"] for r in con.execute("PRAGMA table_info(sgc_cambios_gemweb)")}:
         con.execute("ALTER TABLE sgc_cambios_gemweb ADD COLUMN obs TEXT")
+    # análisis y catálogo de gas (lo guardado antes es de electricidad)
+    for tabla in ("analisis_ofertas", "catalogo_ofertas"):
+        if "producto" not in {r["name"] for r in con.execute(f"PRAGMA table_info({tabla})")}:
+            con.execute(f"ALTER TABLE {tabla} ADD COLUMN producto TEXT NOT NULL "
+                        "DEFAULT 'electricidad'")
 
 
 @contextmanager
@@ -624,8 +629,10 @@ def borrar_estudio_potencia(id_estudio, usuario):
 
 
 # ------------------------------------------------------------------- analisis de ofertas
+# «producto» va el último: actualizar_analisis no lo cambia (corta la lista)
 _COLS_ANALISIS = ("id_solicitud", "ref", "cliente", "cups", "suministros", "consumo", "inicio",
-                  "ofertas", "ronda", "comercializadoras", "mejor", "ahorro", "estado")
+                  "ofertas", "ronda", "comercializadoras", "mejor", "ahorro", "estado",
+                  "producto")
 
 
 def _resumen_analisis(resumen):
@@ -636,12 +643,14 @@ def _resumen_analisis(resumen):
     if isinstance(r.get("comercializadoras"), (list, tuple)):
         r["comercializadoras"] = ", ".join(dict.fromkeys(c for c in r["comercializadoras"] if c))
     r.setdefault("estado", "En curso")
+    r["producto"] = r.get("producto") or "electricidad"
     return [r.get(c) for c in _COLS_ANALISIS]
 
 
 def guardar_analisis(usuario, resumen, datos, curvas=None, excel=None, pdf=None):
     """resumen: id_solicitud, ref, cliente, cups (lista), consumo, inicio, ofertas, ronda,
-    comercializadoras (lista), mejor, ahorro, estado. datos: el estudio (JSON). Devuelve el id."""
+    comercializadoras (lista), mejor, ahorro, estado y producto («electricidad», por defecto, o
+    «gas»). datos: el estudio (JSON). Devuelve el id."""
     columnas = ", ".join(_COLS_ANALISIS)
     marcas = ",".join(["?"] * (len(_COLS_ANALISIS) + 6))
     with _con(escribir=True) as con:
@@ -657,7 +666,9 @@ def actualizar_analisis(id_analisis, usuario, resumen, datos, curvas=None, excel
                         pdf=None):
     """Guarda los cambios de un analisis (lo puede actualizar cualquiera del equipo; queda
     quien y cuando). Las curvas, el Excel y el PDF solo se cambian si se pasan."""
-    sets = ", ".join(c + "=?" for c in _COLS_ANALISIS)
+    # el producto (electricidad o gas) no cambia al actualizar
+    cols = [c for c in _COLS_ANALISIS if c != "producto"]
+    sets = ", ".join(c + "=?" for c in cols)
     extra, valores = "", []
     for nombre, v in (("curvas", curvas), ("excel", excel), ("pdf", pdf)):
         if v is not None:
@@ -666,7 +677,7 @@ def actualizar_analisis(id_analisis, usuario, resumen, datos, curvas=None, excel
     with _con(escribir=True) as con:
         con.execute("UPDATE analisis_ofertas SET " + sets + ", datos=?, actualizado=?, "
                     "actualizado_por=?" + extra + " WHERE id=?",
-                    _resumen_analisis(resumen)
+                    _resumen_analisis(resumen)[:len(cols)]
                     + [json.dumps(datos, ensure_ascii=False, default=str), _ahora(), usuario]
                     + valores + [id_analisis])
 
@@ -815,7 +826,7 @@ def contactos_comercializadoras():
 # ------------------------------------------------------------------- catálogo de ofertas
 _COLS_CATALOGO = ("comercializadora", "nombre", "modalidad", "duracion", "vigencia_desde",
                   "vigencia_hasta", "inicio_desde", "inicio_hasta", "tarifas",
-                  "id_analisis_origen")
+                  "id_analisis_origen", "producto")
 
 
 def _ficha_catalogo(ficha):
@@ -825,6 +836,7 @@ def _ficha_catalogo(ficha):
             f[c] = str(f[c])[:10]
     if isinstance(f.get("tarifas"), (list, tuple)):
         f["tarifas"] = ", ".join(f["tarifas"])
+    f["producto"] = f.get("producto") or "electricidad"
     return [f.get(c) for c in _COLS_CATALOGO]
 
 
@@ -868,9 +880,10 @@ def actualizar_catalogo(id_, usuario, ficha, datos=None):
     True si se ha guardado."""
     if not es_autor_o_admin("catalogo_ofertas", id_, usuario):
         return False
-    columnas = [c for c in _COLS_CATALOGO if c != "id_analisis_origen"]
+    # el producto y el análisis de origen no cambian
+    columnas = [c for c in _COLS_CATALOGO if c not in ("id_analisis_origen", "producto")]
     valores = [v for c, v in zip(_COLS_CATALOGO, _ficha_catalogo(ficha))
-               if c != "id_analisis_origen"]
+               if c not in ("id_analisis_origen", "producto")]
     sets = [c + "=?" for c in columnas] + ["actualizado=?", "actualizado_por=?"]
     valores += [_ahora(), usuario]
     if datos is not None:
@@ -900,9 +913,9 @@ def borrar_catalogo(id_, usuario):
         return con.execute("DELETE FROM catalogo_ofertas WHERE id=?", (id_,)).rowcount > 0
 
 
-def listar_catalogo(vigentes_en=None, comercializadora=None, incluir_bajas=False):
+def listar_catalogo(vigentes_en=None, comercializadora=None, incluir_bajas=False, producto=None):
     """Entradas del catálogo sin los datos de la oferta. vigentes_en: fecha en la que se
-    pueden contratar."""
+    pueden contratar. producto: «electricidad» o «gas» (None = todas)."""
     sql, args = ("SELECT id, fecha, usuario, " + ", ".join(_COLS_CATALOGO) + ", estado, "
                  "version, actualizado, actualizado_por FROM catalogo_ofertas WHERE 1=1"), []
     if not incluir_bajas:
@@ -910,6 +923,9 @@ def listar_catalogo(vigentes_en=None, comercializadora=None, incluir_bajas=False
     if vigentes_en:
         sql += " AND vigencia_desde<=? AND vigencia_hasta>=?"
         args += [str(vigentes_en)[:10]] * 2
+    if producto:
+        sql += " AND producto=?"
+        args.append(producto)
     sql += " ORDER BY comercializadora, vigencia_hasta DESC, duracion"
     with _con() as con:
         filas = [_fila_catalogo(r) for r in con.execute(sql, args)]

@@ -455,7 +455,7 @@ def _empezar(e: mo.Estudio, avisos: list, ref: str = "", id_analisis: int = None
 
 def cargar_analisis(id_analisis: int) -> bool:
     an = almacen.analisis(id_analisis)
-    if not an:
+    if not an or (an.get("producto") or ELECTRICIDAD) != ELECTRICIDAD:
         return False
     e = servicio.estudio_de_datos(an["datos"])
     _empezar(e, [], an["datos"].get("ref") or an.get("ref") or "", an["id"],
@@ -853,7 +853,8 @@ def _apuntamientos(e: mo.Estudio):
         servicio.apuntamientos_vigentes(e, _apuntamientos_al_dia())
         _subir_version()
         st.rerun()
-    otros = [a for a in almacen.listar_analisis() if a["id"] != st.session_state.get("ao_id")]
+    otros = [a for a in almacen.listar_analisis() if a["id"] != st.session_state.get("ao_id")
+             and (a.get("producto") or ELECTRICIDAD) == ELECTRICIDAD]
     if otros:
         por_id = {a["id"]: a for a in otros}
         de = c2.selectbox("Copiar de otro análisis", [None] + list(por_id), key="ao_ap_copiar",
@@ -1543,7 +1544,7 @@ def _cargar_catalogo(e: mo.Estudio):
                    "puedes retocarla sin cambiar el catálogo. El gestor y su email quedan "
                    "vacíos: rellénalos en cada oferta.")
         c1, c2, c3, c4 = st.columns([2, 1, 1, 1])
-        todas = almacen.listar_catalogo()
+        todas = almacen.listar_catalogo(producto=ELECTRICIDAD)
         coms_ = sorted({r["comercializadora"] for r in todas})
         com = c1.selectbox("Comercializadora", ["Todas"] + coms_, key="ao_cat_com")
         modal = c2.selectbox("Modalidad", ["Todas"] + mo.MODALIDADES, key="ao_cat_mod")
@@ -1662,7 +1663,7 @@ def _guardar_catalogo(e: mo.Estudio, o: mo.Oferta, i: int):
 
 # =================================================================== página del catálogo
 def pagina_catalogo():
-    todas = almacen.listar_catalogo(incluir_bajas=True)
+    todas = almacen.listar_catalogo(incluir_bajas=True, producto=ELECTRICIDAD)
     if not todas:
         st.info("El catálogo está vacío. Las ofertas se guardan desde «Nuevo análisis» → "
                 "Ofertas → «Guardar en el catálogo de ofertas».")
@@ -2099,7 +2100,9 @@ def pagina_gestores():
 
 
 def pagina_analisis_guardados():
-    lista = almacen.listar_analisis()
+    # los de gas, con su propia página (PLAN_ESTUDIOS_GAS.md, fase 4)
+    lista = [a for a in almacen.listar_analisis()
+             if (a.get("producto") or ELECTRICIDAD) == ELECTRICIDAD]
     if not lista:
         st.info("Todavía no hay análisis guardados. Se guardan al final de «Nuevo análisis».")
         return

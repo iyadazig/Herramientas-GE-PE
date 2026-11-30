@@ -344,7 +344,7 @@ def estudio(suministros: list[Suministro], ofertas: list[Oferta], par: dict, cur
     tot_actual = actual_anuales[0]
     consumo_total = sum(v[0]["consumo"] for v in base.values())
     res = []
-    for o in ofertas:
+    for n, o in enumerate(ofertas):            # n: posición en `ofertas` (dos pueden llamarse igual)
         ini = o.fecha_inicio or fecha_inicio
         meses = meses_de(o)
         nv = n_ventanas(meses)
@@ -369,7 +369,7 @@ def estudio(suministros: list[Suministro], ofertas: list[Oferta], par: dict, cur
         consumo_o = sum(p["consumo"] for p in puntos.values())
         total = anuales[0]
         media, media_act = sum(periodo) * 12 / meses, sum(act_periodo) * 12 / meses
-        res.append(dict(oferta=o.nombre, tipo=_tipo_oferta(o), validez=o.validez, duracion_meses=meses, fecha_inicio=ini,
+        res.append(dict(n=n, oferta=o.nombre, tipo=_tipo_oferta(o), validez=o.validez, duracion_meses=meses, fecha_inicio=ini,
                         puntos=puntos, puntos_ofertados=cubiertos, total=total, costes_anuales=anuales,
                         actual_mismo_periodo_anios=act_anuales,
                         costes_periodo=periodo, actual_periodo=act_periodo,
