@@ -836,11 +836,11 @@ def _informes(e: mo.EstudioGas, res: dict, ref: str):
     if st.session_state.get("ag_excel"):
         nombre = _nombre_fichero(e, ref)
         c1, c2, c3 = st.columns(3)
-        estilo.boton_descarga(MODULO, c1, "Informe PDF", st.session_state.ag_pdf,
-                              f"estudio_gas_{nombre}.pdf", "application/pdf", type="primary",
-                              key="ag_desc_pdf")
-        estilo.boton_descarga(MODULO, c2, "Excel de resultados", st.session_state.ag_excel,
-                              f"estudio_gas_{nombre}.xlsx", XLSX, key="ag_desc_xlsx")
+        estilo.boton_descarga(MODULO, c1, "Informe Excel", st.session_state.ag_excel,
+                              f"estudio_gas_{nombre}.xlsx", XLSX, type="primary",
+                              key="ag_desc_xlsx")
+        estilo.boton_descarga(MODULO, c2, "Informe PDF", st.session_state.ag_pdf,
+                              f"estudio_gas_{nombre}.pdf", "application/pdf", key="ag_desc_pdf")
         b = st.session_state.get("ag_correo")
         if b:
             estilo.boton_descarga(MODULO, c3, "Correo (HTML)", b["html"].encode("utf-8"),
@@ -956,14 +956,14 @@ def detalle_guardado(an: dict, pagina_formulario=None):
             st.dataframe(pd.DataFrame(contactos), hide_index=True, use_container_width=True)
     with st.expander("Parámetros utilizados (congelados con el análisis)"):
         _tablas_parametros(e.regulados, e.mercado, e.curva())
-    b1, b2 = st.columns(2)
-    estilo.boton_descarga(MODULO, b1, "Informe PDF", an.get("pdf") or b"",
-                          f"estudio_gas_{an['id']}.pdf", "application/pdf",
-                          disabled=not an.get("pdf"), key="ag_g_pdf")
-    estilo.boton_descarga(MODULO, b2, "Excel de resultados", an.get("excel") or b"",
+    b1, b2, b3 = st.columns(3)                          # como electricidad
+    estilo.boton_descarga(MODULO, b1, "Informe Excel", an.get("excel") or b"",
                           f"estudio_gas_{an['id']}.xlsx", XLSX, disabled=not an.get("excel"),
                           key="ag_g_xlsx")
-    if st.button("Cargar en «Nuevo análisis»", type="primary", key="ag_cargar_guardado"):
+    estilo.boton_descarga(MODULO, b2, "Informe PDF", an.get("pdf") or b"",
+                          f"estudio_gas_{an['id']}.pdf", "application/pdf",
+                          disabled=not an.get("pdf"), key="ag_g_pdf")
+    if b3.button("Cargar en «Nuevo análisis»", type="primary", key="ag_cargar_guardado"):
         cargar_analisis(an["id"])
         if pagina_formulario is not None:
             st.switch_page(pagina_formulario)
