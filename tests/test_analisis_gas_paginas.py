@@ -17,6 +17,7 @@ import config
 from analisis_gas import modelo as mo
 from analisis_gas import motor
 from analisis_gas import paginas as pg
+from analisis_gas import resultados as rs
 from test_analisis_gas import estudio_con_ofertas
 
 
@@ -24,19 +25,99 @@ class Tablas(unittest.TestCase):
     def setUp(self):
         self.e = estudio_con_ofertas()
 
+    def test_columnas_segun_modalidad_y_ficha(self):
+        comun = dict(mo.COMUNES)
+        fijo = [t for _, t in pg.columnas_tabla(mo.FIJO, comun, 2)]
+        self.assertEqual(fijo, ["Fijo año 1 (€/MWh)", "Fijo año 2 (€/MWh)",
+                                "Otros variables (€/MWh)", "Fee (€/mes)"])
+        comun.update(unidad="c€/kWh", tv_modo="Ofertado", tf_modo="Ofertado")
+        idx = [t for _, t in pg.columnas_tabla(mo.INDEXADO, comun, 1)]
+        self.assertEqual(idx, ["Coef. MIBGAS", "Spread año 1 (c€/kWh)", "TV ofertado (c€/kWh)",
+                               "Otros variables (c€/kWh)", "TF ofertado (€/año)", "Fee (€/mes)"])
+
     def test_precio_ida_y_vuelta(self):
-        p = motor.Precio("Fijo", 9.9, unidad="c€/kWh", descuento=0.4, precio_fijo_anios=[9.5, None],
-                         tv_modo="Incluido en precio", fee_mes=10, gts_cnmc_aparte=True)
-        fila = pg.fila_precio(p, 3)
-        self.assertEqual((fila["Fijo año 2"], fila["Fijo año 3"], fila["Spread año 1"]),
-                         (9.5, None, None))
-        q = pg.precio_de_fila(fila, 3)
+        comun = dict(mo.COMUNES, unidad="c€/kWh", descuento=0.4, tv_modo="Incluido en precio",
+                     gts_cnmc_aparte=True)
+        cols = pg.columnas_tabla(mo.FIJO, comun, 3)
+        p = motor.Precio("Fijo", 9.9, precio_fijo_anios=[9.5, None], fee_mes=10, **comun)
+        fila = pg.fila_tabla(p, cols)
+        self.assertEqual((fila["Fijo año 2 (c€/kWh)"], fila["Fijo año 3 (c€/kWh)"]), (9.5, None))
+        q = pg.precio_de_fila(fila, cols, mo.FIJO, comun, 3)
         for attr in ("tipo", "unidad", "precio_fijo", "descuento", "tv_modo", "fee_mes",
                      "gts_cnmc_aparte"):
             self.assertEqual(getattr(q, attr), getattr(p, attr), attr)
         self.assertEqual(q.precio_fijo_anios, [9.5, None])
         self.assertAlmostEqual(q.fijo(3), p.fijo(3))
-        self.assertIsNone(pg.precio_de_fila(pg.fila_precio(None, 1), 1))     # sin tipo
+        vacia = pg.fila_tabla(None, cols)
+        self.assertIsNone(pg.precio_de_fila(vacia, cols, mo.FIJO, comun, 3))
+        # indexado con spread y sin coeficiente: coeficiente 1
+        cols_i = pg.columnas_tabla(mo.INDEXADO, comun, 1)
+        fila_i = {t: None for _, t in cols_i}
+        fila_i["Spread año 1 (c€/kWh)"] = 0.5
+        q = pg.precio_de_fila(fila_i, cols_i, mo.INDEXADO, comun, 1)
+        self.assertEqual((q.tipo, q.coef_mibgas, q.spread), (mo.INDEXADO, 1.0, 0.5))
+
+    def test_ficha_comun_y_modalidad(self):
+        o = self.e.ofertas[1]                                       # indexada
+        self.assertEqual(o.modalidad_efectiva(), mo.INDEXADO)
+        o.aplicar_comun(modalidad=mo.INDEXADO, unidad="€/MWh", descuento=0.2,
+                        multiplicador=1.015, tv_modo="Incluido en precio", tf_modo="Regulado",
+                        gts_cnmc_aparte=True)
+        self.assertTrue(all(p.descuento == 0.2 and p.multiplicador == 1.015 and p.gts_cnmc_aparte
+                            for p in o.precios.values()))
+        self.assertEqual(o.resumen_peajes(), "peajes incluidos, coberturas")
+        self.assertEqual(self.e.ofertas[0].resumen_peajes(), "peajes regulados")
+        from analisis_gas import ayudas
+        energia, coste, leyenda = ayudas.formula_latex(o)
+        self.assertIn("MIBGAS", energia)
+        self.assertIn("Cuota GTS", coste)
+        self.assertNotIn("Peaje variable", coste)                   # incluido en el precio
+
+    def test_contrato_actual_como_ficha(self):
+        e = self.e
+        self.assertTrue(e.actual.es_actual)
+        df = pg.tabla_precios_tarifa(e, e.actual)
+        self.assertEqual(list(df["Tarifa"]), ["RL.4", "RL.5"])
+        df.loc[0, df.columns[1]] = 47.0                           # Fijo año 1 de la RL.4
+        pg.aplicar_precios_tarifa(e, e.actual, df)
+        mo.aplicar_actual(e)
+        self.assertEqual(e.suministros[0].contrato_actual.precio_fijo, 47.0)
+        # precio propio de un suministro
+        dp = pg.tabla_precios_punto(e, e.actual)
+        dp.loc[1, dp.columns[2]] = 40.0
+        pg.aplicar_precios_punto(e, e.actual, dp)
+        mo.aplicar_actual(e)
+        self.assertEqual(e.suministros[1].contrato_actual.precio_fijo, 40.0)
+        tabla = pg.tabla_comparativa(rs.comparativa(mo.calcular(e)))
+        self.assertEqual(len(tabla), 3)                              # sin la de TTF
+
+    def test_guardado_antes_de_la_ficha(self):
+        """Un análisis guardado con un precio por suministro se lee como precios propios."""
+        d = mo.estudio_a_dict(self.e)
+        mo.aplicar_actual(self.e)
+        total = mo.calcular(self.e)["actual"]["total"]
+        for x, s in zip(d["suministros"], self.e.suministros):
+            x["contrato_actual"] = mo.suministro_a_dict(s)["contrato_actual"]
+        d.pop("actual")
+        e2 = mo.estudio_de_dict(d)
+        self.assertEqual(set(e2.actual.precios_punto), {s.nombre for s in e2.suministros})
+        self.assertAlmostEqual(mo.calcular(e2)["actual"]["total"], total, places=6)
+
+    def test_precios_de_oferta_y_coberturas(self):
+        e, o = self.e, self.e.ofertas[1]                            # indexada, 18 meses
+        df = pg.tabla_precios_tarifa(e, o)
+        self.assertEqual(list(df["Tarifa"]), ["RL.4", "RL.5"])
+        self.assertIn("Spread año 2 (€/MWh)", df.columns)
+        self.assertNotIn("Spread año 3 (€/MWh)", df.columns)
+        self.assertNotIn("Fijo año 1 (€/MWh)", df.columns)
+        df.loc[1, [c for c in df.columns if c != "Tarifa"]] = None  # deja de ofertar la RL.5
+        pg.aplicar_precios_tarifa(e, o, df)
+        self.assertNotIn("RL.5", o.precios)
+        cob = pg.tabla_coberturas(o)
+        self.assertEqual((len(cob), cob.loc[0, pg.COB_PCT]), (2, 50.0))
+        cob.loc[1, pg.COB_PCT], cob.loc[1, pg.COB_PRECIO] = 25.0, 31.0
+        pg.aplicar_coberturas(o, cob)
+        self.assertEqual(o.coberturas, [(0.5, 32.0), (0.25, 31.0)])
 
     def test_suministros_y_renombrar(self):
         e = self.e
@@ -70,33 +151,6 @@ class Tablas(unittest.TestCase):
             f["precio"] for f in e.mercado["meses"]]}))
         self.assertEqual(e.curva_manual, {})                       # vuelve a la congelada
 
-    def test_precios_de_oferta_y_coberturas(self):
-        e, o = self.e, self.e.ofertas[1]                            # indexada, 18 meses
-        df = pg.tabla_precios_tarifa(e, o)
-        self.assertEqual(list(df["Tarifa"]), ["RL.4", "RL.5"])
-        self.assertIn("Spread año 2", df.columns)
-        self.assertNotIn("Spread año 3", df.columns)
-        df.loc[1, "Tipo"] = ""                                      # deja de ofertar la RL.5
-        pg.aplicar_precios_tarifa(o, df)
-        self.assertNotIn("RL.5", o.precios)
-        cob = pg.tabla_coberturas(o)
-        self.assertEqual((len(cob), cob.loc[0, pg.COB_PCT]), (2, 50.0))
-        cob.loc[1, pg.COB_PCT], cob.loc[1, pg.COB_PRECIO] = 25.0, 31.0
-        pg.aplicar_coberturas(o, cob)
-        self.assertEqual(o.coberturas, [(0.5, 32.0), (0.25, 31.0)])
-
-    def test_contrato_actual_y_comparativa(self):
-        e = self.e
-        n = pg.n_anios_estudio(e)
-        df = pg.tabla_contrato_actual(e, n)
-        df.loc[0, "Fijo año 1"] = 47.0
-        pg.aplicar_contrato_actual(e, df, n)
-        self.assertEqual(e.suministros[0].contrato_actual.precio_fijo, 47.0)
-        tabla = pg.tabla_comparativa(__import__("analisis_gas.resultados", fromlist=["x"])
-                                     .comparativa(mo.calcular(e)))
-        self.assertEqual(len(tabla), 3)                              # sin la de TTF
-        self.assertIn("Ranking periodo", tabla.columns)
-
     def test_porcentajes_de_fracciones(self):
         """Las variaciones del motor son fracciones: −0,0952 se ve «−9,52 %» (no «−0,10 %»)."""
         import numeros
@@ -123,17 +177,25 @@ class Informes(unittest.TestCase):
         with fitz.open(stream=pdf, filetype="pdf") as d:
             texto = "".join(p.get_text() for p in d)
             self.assertEqual(len(d), 4)
-        for trozo in ("RELACIÓN DE PUNTOS DE SUMINISTRO", "PRECIO INDEXADO",
-                      "EVOLUCIÓN DEL COSTE MENSUAL", "CONDICIONES DE LAS OFERTAS", "Técnico"):
+        for trozo in ("RELACIÓN DE PUNTOS DE SUMINISTRO", "ofertas a precio fijo",
+                      "ofertas indexadas", "Mejor oferta", "Precio de MIBGAS estimado",
+                      "Notas:", "EVOLUCIÓN DEL COSTE MENSUAL", "CONDICIONES DE LAS OFERTAS",
+                      "Técnico", "(peajes regulados)", "ACTUAL GAS SA"):
             self.assertIn(trozo, texto)
         self.assertNotIn("OTRA", texto)                      # la de TTF no se calcula
         wb = openpyxl.load_workbook(io.BytesIO(informes.excel(e, res, "REF")))
         self.assertEqual(wb.sheetnames[:5], ["Resumen", "Suministros", "Contrato actual",
                                              "Precios ofertas", "Coste por suministro"])
-        self.assertEqual(sum(n.startswith("Oferta ") for n in wb.sheetnames), 3)
-        # en cada hoja de oferta, la suma de los suministros es el coste del año 1
+        # una hoja por oferta, con su nombre (como electricidad)
         r = res["ofertas"][0]
-        ws = wb["Oferta 1"]
+        nombres = [x for x in wb.sheetnames if x not in ("Resumen", "Suministros",
+                                                         "Contrato actual", "Precios ofertas",
+                                                         "Coste por suministro",
+                                                         "Coste mensual", "Parámetros")]
+        self.assertEqual(len(nombres), 3)
+        self.assertEqual(nombres[0], r["objeto"].nombre[:31])
+        # en cada hoja de oferta, la suma de los suministros es el coste del año 1
+        ws = wb[nombres[0]]
         total_col = [c.value for c in ws[4]].index("Total año 1 (€)") + 1
         suma = sum(ws.cell(f, total_col).value for f in range(5, 5 + len(e.suministros)))
         self.assertAlmostEqual(suma, r["total"], places=4)

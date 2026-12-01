@@ -74,8 +74,10 @@ class DesdeSolicitud(unittest.TestCase):
 
 def estudio_con_ofertas():
     e = sv.estudio_desde_solicitud(solicitud(), hoy=dt.date(2026, 11, 30))
-    for s in e.suministros:
-        s.contrato_actual = motor.Precio("Fijo", 45.0, tv_modo="Regulado", gts_cnmc_aparte=True)
+    # contrato actual: la ficha (como una oferta) con precio por tarifa
+    e.actual.comercializadora = "ACTUAL GAS SA"
+    e.actual.precios = {t: motor.Precio("Fijo", 45.0, tv_modo="Regulado", gts_cnmc_aparte=True)
+                        for t in ("RL.4", "RL.5")}
     e.regulados = __import__("datos_regulados_gas").parametros_motor(e.anios_gas(), guardados={})
     e.mercado = {"sesion_omip": "2026-11-27", "meses": [
         {"anio": m.year, "mes": m.month, "precio": 30.0 + k % 5, "contrato": "M", "aviso": ""}
@@ -156,10 +158,10 @@ class ModeloYResultados(unittest.TestCase):
     def test_controles(self):
         e = copy.deepcopy(self.e)
         e.suministros[1].qd = 0
-        e.suministros[0].contrato_actual = motor.Precio()
+        e.actual.precios.pop("RL.5")                     # la piscina queda sin precio
         avisos = " ".join(sv.controles(e))
         self.assertIn("sin Qd", avisos)
-        self.assertIn("falta el precio del contrato actual", avisos)
+        self.assertIn("PISCINA: falta el precio del contrato actual", avisos)
         self.assertIn("24 meses, que no es ninguna", avisos)
 
     def test_resumen(self):

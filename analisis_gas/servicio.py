@@ -78,7 +78,8 @@ def estudio_desde_fichas(fichas: list, cliente: str = "", inicio: dt.date = None
                          hoy: dt.date = None) -> mo.EstudioGas:
     hoy = hoy or dt.date.today()
     e = mo.EstudioGas(cliente=cliente, fecha=hoy, fecha_inicio=inicio or inicio_por_defecto(hoy),
-                      suministros=suministros_de_fichas(fichas))
+                      suministros=suministros_de_fichas(fichas),
+                      actual=mo.contrato_actual_nuevo())
     e.cif = next((f.get("cif") for f in fichas if f.get("cif")), "")
     return e
 
@@ -155,6 +156,7 @@ def preparar(e: mo.EstudioGas, guardados: dict = None, ruta_omip=None) -> list:
 def controles(e: mo.EstudioGas, res: dict = None) -> list:
     """Avisos para revisar antes de dar por bueno el resultado."""
     from ofertas import solicitud as so
+    mo.aplicar_actual(e)
     avisos = []
     par = e.parametros()
     for s in e.suministros:

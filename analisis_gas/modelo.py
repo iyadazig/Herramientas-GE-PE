@@ -2,11 +2,17 @@
 """
 MODELO DEL ANÁLISIS DE OFERTAS DE GAS
 =====================================
-Estudio de gas: cliente, inicio, suministros y contrato actual (motor.Suministro), ofertas
-(OfertaGas = motor.Oferta + lo que no calcula: nombre propio, gestor, email, ronda, índice,
+Estudio de gas: cliente, inicio, suministros (motor.Suministro), contrato actual y ofertas
+(OfertaGas = motor.Oferta + lo que no calcula: nombre, modalidad, gestor, email, ronda, índice,
 condiciones y origen de catálogo) y lo **congelado** al crearlo (datos regulados por año de gas
 y curva de OMIP), para poder rehacerlo igual aunque cambien. JSON de ida y vuelta para
 guardarlo en almacen (tabla analisis_ofertas, producto «gas»). Sin Streamlit.
+
+El contrato actual es una ficha como una oferta (como en electricidad): comercializadora,
+modalidad, lo común (unidad, descuento, multiplicador, términos variable y fijo, GTS y CNMC) y
+precios por tarifa, con precio propio para algún suministro. Antes de calcular se pone en cada
+suministro su precio (`aplicar_actual`). Los análisis guardados antes, con un precio por
+suministro, se leen como precios propios de cada suministro.
 """
 
 import copy
@@ -25,11 +31,18 @@ USOS_IEH = ("General", "Profesional", "Exento")
 # índices de las indexadas que pide la solicitud: el motor solo calcula MIBGAS (PVB)
 INDICES = ("MIBGAS", "TTF", "Brent")
 INDICE_CALCULABLE = "MIBGAS"
+FIJO, INDEXADO = TIPOS
+MODALIDADES = list(TIPOS)
+# lo que va en la ficha de la oferta (común a todas sus tarifas) y su valor por defecto
+COMUNES = {"unidad": "€/MWh", "descuento": 0.0, "multiplicador": 1.0, "tv_modo": "Regulado",
+           "tf_modo": "Regulado", "gts_cnmc_aparte": False}
 
 
 @dataclass
 class OfertaGas(motor.Oferta):
-    nombre_propio: str = ""                   # vacío = «comercializadora · producto»
+    nombre_propio: str = ""                   # «Nombre de la oferta» (vacío = comercializadora · producto)
+    modalidad: str = None                     # «Fijo» | «Indexado MIBGAS» (None: la de sus precios)
+    es_actual: bool = False                   # la ficha del contrato actual
     gestor: str = ""
     email_gestor: str = ""
     ronda: int = 1
@@ -46,6 +59,60 @@ class OfertaGas(motor.Oferta):
                        list(self.precios.values()) + list(self.precios_punto.values()))
         return not indexada or self.indice == INDICE_CALCULABLE
 
+    # ---- modalidad y lo común (ficha) frente a los precios de cada tarifa
+    def todos_precios(self) -> list:
+        return list(self.precios.values()) + list(self.precios_punto.values())
+
+    def modalidad_efectiva(self) -> str:
+        if self.modalidad in MODALIDADES:
+            return self.modalidad
+        tipos = [p.tipo for p in self.todos_precios() if p.tipo]
+        return INDEXADO if INDEXADO in tipos else FIJO
+
+    def comun(self) -> dict:
+        """Lo común de la ficha (del primer precio que lo tenga; si no, por defecto)."""
+        p = next((x for x in self.todos_precios() if x.tipo), None)
+        if p is None:
+            return dict(COMUNES)
+        return {"unidad": p.unidad or "€/MWh", "descuento": p.descuento or 0.0,
+                "multiplicador": p.multiplicador or 1.0, "tv_modo": p.modo_tv,
+                "tf_modo": p.tf_modo or "Regulado", "gts_cnmc_aparte": bool(p.gts_cnmc_aparte)}
+
+    def aplicar_comun(self, **valores) -> None:
+        """Pone la modalidad y lo común en todos sus precios (por tarifa y por suministro)."""
+        self.modalidad = valores.pop("modalidad", self.modalidad) or self.modalidad_efectiva()
+        for p in self.todos_precios():
+            p.tipo = self.modalidad
+            for k, v in valores.items():
+                setattr(p, k, v)
+
+    def resumen_peajes(self) -> str:
+        """Lo que va entre paréntesis en la cabecera de la oferta del informe (como los SSAA de
+        electricidad): cómo van los peajes y, en las indexadas, si lleva coberturas."""
+        modo = self.comun()["tv_modo"]
+        texto = {"Regulado": "peajes regulados", "Incluido en precio": "peajes incluidos",
+                 "Ofertado": "peajes ofertados"}.get(modo, "peajes regulados")
+        if self.modalidad_efectiva() == INDEXADO and any((c or (0, 0))[0]
+                                                        for c in self.coberturas or []):
+            texto += ", coberturas"
+        return texto
+
+
+def contrato_actual_nuevo() -> OfertaGas:
+    return OfertaGas("", nombre_propio="Contrato actual", es_actual=True, modalidad=FIJO,
+                     duracion_meses=12)
+
+
+def actual_de_suministros(sums: list) -> OfertaGas:
+    """Contrato actual de un análisis guardado antes de la ficha: el precio de cada suministro
+    como precio propio suyo."""
+    o = contrato_actual_nuevo()
+    o.precios_punto = {s.nombre: copy.deepcopy(s.contrato_actual) for s in sums
+                       if s.contrato_actual is not None and s.contrato_actual.tipo}
+    o.modalidad = None
+    o.modalidad = o.modalidad_efectiva()
+    return o
+
 
 @dataclass
 class EstudioGas:
@@ -56,6 +123,7 @@ class EstudioGas:
     fecha_inicio: dt.date = None              # inicio del suministro (cualquier día)
     incluir_alquiler: bool = True
     suministros: list = field(default_factory=list)          # [motor.Suministro]
+    actual: OfertaGas = None                                  # ficha del contrato actual
     ofertas: list = field(default_factory=list)              # [OfertaGas]
     regulados: dict = field(default_factory=dict)            # datos_regulados_gas.parametros_motor
     mercado: dict = field(default_factory=dict)              # datos_mercado.congelar_gas
@@ -98,9 +166,19 @@ class EstudioGas:
         return list(range(primero, motor.anio_gas(fin.year, fin.month) + 1))
 
 
+def aplicar_actual(e: EstudioGas) -> None:
+    """Pone en cada suministro su precio del contrato actual (el propio o el de su tarifa)."""
+    if e.actual is None:
+        return
+    for s in e.suministros:
+        pr = e.actual.precio_de(s)
+        s.contrato_actual = copy.deepcopy(pr) if pr is not None and pr.tipo else motor.Precio()
+
+
 def calcular(e: EstudioGas) -> dict:
     """Resultado del motor con las ofertas que se pueden calcular (las de TTF o Brent no).
     Cada resultado lleva su OfertaGas en «objeto»."""
+    aplicar_actual(e)
     ofertas = [o for o in e.ofertas if o.calculable()]
     res = motor.estudio(e.suministros, ofertas, e.parametros(), e.curva(), e.fecha_inicio,
                         e.incluir_alquiler)
@@ -159,6 +237,7 @@ def estudio_a_dict(e: EstudioGas) -> dict:
              fecha_inicio=_fecha(e.fecha_inicio),
              suministros=[suministro_a_dict(s) for s in e.suministros],
              ofertas=[oferta_a_dict(o) for o in e.ofertas],
+             actual=oferta_a_dict(e.actual) if e.actual is not None else None,
              regulados=copy.deepcopy(e.regulados), mercado=copy.deepcopy(e.mercado),
              curva_manual=dict(e.curva_manual or {}), avisos=list(e.avisos or []))
     d["regulados"].pop("_anios", None)
@@ -172,12 +251,15 @@ def estudio_de_dict(d: dict) -> EstudioGas:
     x["fecha_inicio"] = _de_fecha(d.get("fecha_inicio"))
     x["suministros"] = [suministro_de_dict(s) for s in d.get("suministros") or []]
     x["ofertas"] = [oferta_de_dict(o) for o in d.get("ofertas") or []]
+    x["actual"] = (oferta_de_dict(d["actual"]) if d.get("actual")
+                   else actual_de_suministros(x["suministros"]))   # guardados antes de la ficha
     return EstudioGas(**x)
 
 
 def duplicar(o: OfertaGas, nombre: str = None, nueva_ronda: bool = False) -> OfertaGas:
     """Copia de una oferta (para «Duplicar» o «Nueva ronda»)."""
     nueva = oferta_de_dict(oferta_a_dict(o))
+    nueva.es_actual = False
     if nueva_ronda:
         nueva.ronda = o.ronda + 1
     nueva.nombre_propio = nombre or (f"{o.nombre} (ronda {nueva.ronda})" if nueva_ronda

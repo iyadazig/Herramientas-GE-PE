@@ -225,17 +225,28 @@ pago. La factura y la curva no salen del PC.
     («Nuevo análisis» → 1. Origen → Gas natural; «Análisis guardados», «Catálogo de ofertas» y
     «Parámetros utilizados» con su selector). Secciones: cabecera (cliente, inicio, alquiler),
     suministros (tarifa, telemedida, Qd, IEH y su %, alquiler; consumo mensual), mercado (curva
-    editable, «Tomar la última sesión»), contrato actual y ofertas en tablas (una fila por
-    suministro o tarifa; años 2…N; tipo vacío = no ofertado / el de su tarifa), suministros
-    incluidos, coberturas, condiciones, catálogo, controles, resultados (comparativa, gráfica
-    del coste mensual, coste por suministro, detalle mensual, escenarios) y guardar (estado,
-    adjudicar, versión nueva). Sesión con claves `ag_`; empezar uno de gas quita el de
+    editable, «Tomar la última sesión»), **contrato actual y ofertas con la misma ficha que
+    electricidad** (`_ficha`): Configuración (comercializadora, gestor, nombre de la oferta,
+    modalidad Fijo / Indexado MIBGAS y, comunes a la oferta, unidad, descuento, multiplicador,
+    término variable y fijo, GTS y CNMC; recuadro «Fórmula» de `analisis_gas/ayudas.py`),
+    Precios (tabla por tarifa con las columnas de la modalidad —fijo por año, o coef. + spread
+    por año— y TV/TF ofertados solo si la ficha los pone así; precio propio de algún
+    suministro), Suministros incluidos, Coberturas (solo indexadas) y Condiciones. El contrato
+    actual es `EstudioGas.actual` (una OfertaGas; los análisis guardados antes, con un precio por
+    suministro, se leen como precios propios). «7. Resultados» igual que electricidad: métricas,
+    tabla, mejor oferta, **gráfica del coste mensual** con las ofertas elegidas (las mismas del
+    PDF y del Excel; `graficos.grafico_coste_mensual`, también en electricidad tras su tabla) y
+    pestañas Mercado previsto, Escenarios MIBGAS, Rondas y Coste por suministro. Sesión con claves `ag_`; empezar uno de gas quita el de
     electricidad y al revés. Pruebas: `tests/test_analisis_gas_paginas.py` (tablas y AppTest).
-  - `informes.py`: PDF para el cliente sobre el papel de GE&PE (A4 apaisado, piezas de
-    `analisis_ofertas.informe_pdf`): relación de suministros y consumo mensual, resumen de fijas e
-    indexadas en una tabla (año 1 y periodo), evolución del coste mensual, coste por suministro y
-    condiciones; y Excel de resultados en valores (Resumen, Suministros, Contrato actual, Precios
-    ofertas, Coste por suministro, una hoja por oferta, Coste mensual y Parámetros). Se preparan en
+  - `informes.py`: PDF para el cliente con el formato del de electricidad (mismas tablas del
+    resumen con `informe_pdf._tabla_ofertas`, sobre el papel de GE&PE, A4 apaisado o A3 si no
+    cabe): relación de suministros y consumo mensual; resumen (fijas e indexadas con contrato
+    actual y mejor oferta, precio de MIBGAS estimado por trimestre y notas); evolución del coste
+    mensual; y condiciones solas en la última hoja. Ofertas nombradas como en electricidad
+    («Nombre · N meses» y entre paréntesis cómo van los peajes y si hay coberturas). Excel de
+    resultados en valores (Resumen, Suministros, Contrato actual con su ficha, Precios ofertas,
+    Coste por suministro, una hoja por oferta con su nombre, Coste mensual con gráfica y
+    Parámetros). Se preparan en
     «8. Guardar» y se guardan con el análisis. `parametros.py`: tablas de «Parámetros utilizados»
     sin Streamlit. Las variaciones del motor son fracciones: en pantalla, `paginas.pct`.
   - Comprobado con la plantilla Excel: `python -m herramientas.comparar_plantilla_gas ESTUDIO.xlsx`

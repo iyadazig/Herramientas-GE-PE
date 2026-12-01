@@ -745,44 +745,6 @@ def _eje(g, maximo):
     g.valueAxis.labelTextFormat = lambda v: f"{v:,.0f}".replace(",", ".")
 
 
-def _grafica_tarifas(activos, ancho, alto) -> Drawing:
-    """Consumo anual por tarifa (MWh), apilado por periodo, con el % de cada tarifa."""
-    tarifas = sorted({s.tarifa for s in activos}, key=lambda t: -sum(
-        s.consumo_anual() for s in activos if s.tarifa == t))
-    datos = [[sum(sum(s.consumo_mes(m)[p] for m in range(1, 13)) for s in activos
-                  if s.tarifa == t) / 1000 for t in tarifas] for p in range(6)]
-    tot = [sum(datos[p][i] for p in range(6)) for i in range(len(tarifas))]
-    suma = sum(tot) or 1
-    d = Drawing(ancho, alto)
-    g = VerticalBarChart()
-    g.x, g.y, g.width, g.height = 14 * mm, 16 * mm, ancho - 18 * mm, alto - 30 * mm
-    g.data = datos
-    g.categoryAxis.categoryNames = [f"{t} ({_pct(v / suma)})" for t, v in zip(tarifas, tot)]
-    g.categoryAxis.style = "stacked"
-    _eje(g, max(tot, default=0) * 1.1)
-    g.barWidth = 18
-    g.groupSpacing = 10
-    for p in range(6):
-        g.bars[p].fillColor = colors.HexColor(COL_PERIODOS[p])
-        g.bars[p].strokeColor = None
-    d.add(g)
-    paso = g.width / max(1, len(tarifas))
-    for i, v in enumerate(tot):
-        d.add(String(g.x + paso * (i + 0.5), g.y + g.height * v / (g.valueAxis.valueMax or 1) + 2,
-                     _num(v, 0) + " MWh", fontName="Helvetica-Bold", fontSize=7,
-                     textAnchor="middle"))
-    d.add(String(g.x, alto - 8 * mm, "Consumo anual por tarifa (MWh, apilado por periodo)",
-                 fontName="Helvetica-Bold", fontSize=9, fillColor=C["azul"]))
-    ley = Legend()
-    ley.x, ley.y = g.x + 2 * mm, 5 * mm
-    ley.alignment, ley.columnMaximum, ley.fontSize, ley.fontName = "right", 1, 7, "Helvetica"
-    ley.dx, ley.dy, ley.deltax = 7, 7, 30
-    ley.colorNamePairs = [(colors.HexColor(COL_PERIODOS[p]), f"P{p + 1}") for p in range(6)
-                          if any(datos[p])]
-    d.add(ley)
-    return d
-
-
 def _grafica_principales(activos, ancho, alto, n=10) -> Drawing:
     """Los n suministros de más consumo (MWh) y el resto agrupado en «Otros»."""
     orden = sorted(activos, key=lambda s: -s.consumo_anual())
@@ -813,11 +775,10 @@ def _grafica_principales(activos, ancho, alto, n=10) -> Drawing:
 
 
 def _graficas_cartera(e: mo.Estudio, activos, ancho_util, extra: float = 0) -> list:
-    """Gráficas de la ficha multipunto: mensual de la cartera por periodo y anual por periodo;
-    consumo por tarifa; suministros de mayor consumo."""
+    """Gráficas de la ficha multipunto: mensual de la cartera por periodo y anual por periodo, y
+    suministros de mayor consumo (sin la de consumo por tarifa: no se quiere en el informe)."""
     orden = [mo.sumar_meses(e.inicio, k).month for k in range(12)] if e.inicio else list(range(1, 13))
     n = max(mo.n_periodos(s.tarifa) for s in activos)
-    varias = len({s.tarifa for s in activos}) > 1        # con una sola tarifa no aporta
     alto = max(62 * mm, (min(11, len(activos)) * 6 + 18) * mm) + extra
 
     def fila(piezas, pesos):
@@ -829,13 +790,11 @@ def _graficas_cartera(e: mo.Estudio, activos, ancho_util, extra: float = 0) -> l
         return KeepTogether([t])
 
     mensual = lambda a: _graficas(_Cartera(activos), orden, n, a, 72 * mm + extra)
-    tarifas = lambda a: _grafica_tarifas(activos, a, alto)
     principales = lambda a: _grafica_principales(activos, a, alto)
     if ancho_util >= 340 * mm:
-        # hoja ancha (A3): mensual + anual por periodo, tarifas y principales en una fila
-        return [fila([mensual, tarifas, principales] if varias else [mensual, principales],
-                     [0.5, 0.18, 0.32] if varias else [0.6, 0.4])]
-    segunda = fila([tarifas, principales], [0.42, 0.58]) if varias else         fila([principales], [1])
+        # hoja ancha (A3): mensual + anual por periodo y principales en una fila
+        return [fila([mensual, principales], [0.6, 0.4])]
+    segunda = fila([principales], [1])
     return [KeepTogether([mensual(ancho_util)]), Spacer(1, 4 * mm), segunda]
 
 

@@ -1856,6 +1856,7 @@ def _resultados(e: mo.Estudio, res: dict):
         st.markdown(f"**Mejor oferta ({t.lower()}):** {f['comercializadora']} "
                     f"{f['duracion']} meses · {informes.eur(f['media_anual'])} €/año "
                     f"({informes.pct(f['variacion'])} frente al contrato actual)")
+    _grafica_resultados(res)
     t_merc, t_esc, t_ap, t_rondas, t_cups = st.tabs(
         ["Mercado previsto", "Escenarios OMIP", "Apuntamiento estimado / cliente", "Rondas",
          "Coste por CUPS"])
@@ -1948,24 +1949,37 @@ def _ronda_del_informe(res: dict) -> tuple:
     return resultados.solo_ofertas(res, elegidas), (None if ronda == "Todas" else ronda), mejora
 
 
-def _ofertas_grafica(res: dict, res_inf: dict) -> list:
-    """Ofertas (ResultadoOferta) de la gráfica de evolución del coste mensual del PDF y del
-    Excel, elegidas aparte (de todas las del estudio); al principio, las del informe."""
+def _ofertas_grafica(res: dict) -> list:
+    """Ofertas (ResultadoOferta) de la gráfica de evolución del coste mensual: la de «7.
+    Resultados», el PDF y el Excel (al principio, todas). Se guardan sus posiciones en
+    res["ofertas"] para los informes."""
     todas = list(range(len(res["ofertas"])))
-    del_informe = [i for i, r in enumerate(res["ofertas"])
-                   if any(r is x for x in res_inf["ofertas"])]
     nombre_de = {i: resultados.nombre_serie(r) + (f" · {int(r.oferta.ronda or 1)}ª ronda"
                                                   if len(resultados.rondas_con_ofertas(res)) > 1
                                                   else "")
                  for i, r in enumerate(res["ofertas"])}
     elegidas = st.multiselect(
-        "Ofertas de la gráfica de coste mensual (PDF y Excel)", todas, default=del_informe,
-        key="ao_inf_grafica_" + "_".join(map(str, del_informe)), format_func=nombre_de.get,
+        "Ofertas de la gráfica de coste mensual (también en el PDF y el Excel)", todas,
+        default=todas, key=f"ao_grafica_{len(todas)}_{_v()}", format_func=nombre_de.get,
         help="Una línea por oferta y otra del contrato actual con el coste de cada mes (sin "
-             "IVA). Se elige aparte de las ofertas del informe. Vacío: sin gráfica.")
+             "IVA). Vacío: sin gráfica.")
     if len(elegidas) > 8:
         st.caption(":orange[Con más de 8 líneas la gráfica se lee peor.]")
+    st.session_state.ao_grafica_pos = list(elegidas)
     return [res["ofertas"][i] for i in elegidas]
+
+
+def _grafica_resultados(res: dict):
+    """La gráfica de coste mensual (la misma del PDF y del Excel) tras la tabla de resultados."""
+    import graficos
+    elegidas = _ofertas_grafica(res)
+    if not elegidas:
+        return
+    datos = resultados.coste_mensual(res, elegidas)
+    graf = graficos.grafico_coste_mensual([dt.date(a, m, 1) for a, m in datos["meses"]],
+                                          datos["series"])
+    if graf is not None:
+        st.altair_chart(graf, use_container_width=True)
 
 
 def _guardar_y_descargas(e: mo.Estudio, res: dict, filas: list):
@@ -1976,7 +1990,10 @@ def _guardar_y_descargas(e: mo.Estudio, res: dict, filas: list):
                help=AY["referencia"])
     st.session_state.ao_ref = ref
     res_inf, ronda_inf, mejora = _ronda_del_informe(res)
-    grafica = _ofertas_grafica(res, res_inf)
+    # las de la gráfica de «7. Resultados» (todas si aún no se ha elegido)
+    pos = st.session_state.get("ao_grafica_pos")
+    grafica = [res["ofertas"][i] for i in (range(len(res["ofertas"])) if pos is None else pos)
+               if i < len(res["ofertas"])]
     if st.button("Preparar informes (Excel y PDF) y borrador del correo",
                  disabled=not res_inf["ofertas"]):
         with st.spinner("Generando…"):

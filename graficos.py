@@ -210,3 +210,35 @@ def grafico_consumo(r, alto=170):
         tooltip=[alt.Tooltip("Fecha y hora:N"), alt.Tooltip("Texto:N", title="Consumo")]
     ).properties(height=alto, usermeta=OPCIONES_MENU).configure(font="Arial").configure_view(
         stroke=None)
+
+
+# ------------------------------------------------------------------- análisis de ofertas
+COLORES_SERIES = ["#0072B2", "#E69F00", "#009E73", "#7B3FBF", "#000000", "#CC79A7", "#56B4E9",
+                  "#D55E00"]                     # los del PDF (informe_pdf.COL_SERIES)
+
+
+def grafico_coste_mensual(meses: list, series: list, alto: int = 340):
+    """Coste mensual (sin IVA) del contrato actual y de las ofertas elegidas, como la gráfica
+    del PDF y del Excel. meses: [date] (primer día de cada mes); series: [{"nombre", "actual",
+    "valores"}] con None en los meses que no son suyos. El contrato actual, en granate y
+    discontinuo."""
+    filas = [{"Mes": m, "Serie": s["nombre"], "Coste": v, "Actual": bool(s["actual"])}
+             for s in series for m, v in zip(meses, s["valores"]) if v is not None]
+    if not filas:
+        return None
+    nombres = [s["nombre"] for s in series]
+    otros = iter(COLORES_SERIES * 3)
+    colores = [estilo.GRANATE if s["actual"] else next(otros) for s in series]
+    etiqueta = "%s[month(datum.value)] + '-' + timeFormat(datum.value, '%%y')" % MESES
+    return alt.Chart(pd.DataFrame(filas)).mark_line(point=True).encode(
+        x=alt.X("Mes:T", axis=alt.Axis(title=None, grid=False, labelExpr=etiqueta,
+                                       labelColor=estilo.GRIS, tickCount="month")),
+        y=alt.Y("Coste:Q", title="Coste mensual (€, sin IVA)",
+                axis=alt.Axis(format=",.0f", labelColor=estilo.GRIS)),
+        color=alt.Color("Serie:N", scale=alt.Scale(domain=nombres, range=colores),
+                        legend=alt.Legend(title=None, orient="bottom", columns=3)),
+        strokeDash=alt.condition("datum.Actual", alt.value([5, 3]), alt.value([1, 0])),
+        tooltip=[alt.Tooltip("Serie:N"), alt.Tooltip("Mes:T", format="%m/%Y"),
+                 alt.Tooltip("Coste:Q", format=",.0f", title="€")]
+    ).properties(height=alto).configure(locale={"number": {
+        "decimal": ",", "thousands": ".", "grouping": [3], "currency": ["", " €"]}})

@@ -17,7 +17,6 @@ Los informes PDF y Excel, en la fase 5 de PLAN_ESTUDIOS_GAS.md.
 import datetime as dt
 import re
 
-import altair as alt
 import pandas as pd
 import streamlit as st
 
@@ -46,47 +45,27 @@ CONDICIONES = (("pago", "Forma y plazo de pago"), ("garantias", "Garantías / de
 
 
 # =================================================================== tablas (sin Streamlit)
-# columnas de precio: (atributo de motor.Precio, título, tipo)
-def columnas_precio(n_anios: int) -> list:
-    cols = [("tipo", "Tipo", "sel"), ("unidad", "Unidad", "sel"),
-            ("precio_fijo", "Fijo año 1", "num"), ("coef_mibgas", "Coef. MIBGAS", "num"),
-            ("spread", "Spread año 1", "num")]
-    for k in range(2, n_anios + 1):
-        cols += [(f"fijo_{k}", f"Fijo año {k}", "num"), (f"spread_{k}", f"Spread año {k}", "num")]
-    cols += [("descuento", "Descuento", "num"), ("multiplicador", "Multiplicador", "num"),
-             ("tv_modo", "Término variable", "sel"), ("tv_ofertado", "TV ofertado", "num"),
-             ("otros_var", "Otros variables", "num"), ("tf_modo", "Término fijo", "sel"),
-             ("tf_ofertado", "TF ofertado (€/año)", "num"), ("fee_mes", "Fee (€/mes)", "num"),
-             ("gts_cnmc_aparte", "GTS y CNMC aparte", "bool")]
+def columnas_tabla(modalidad: str, comun: dict, n_anios: int) -> list:
+    """[(clave, título)] de la tabla de precios de una oferta o del contrato actual (por tarifa o
+    por suministro) según su modalidad y su ficha: los precios de cada año de contrato y lo que
+    va por tarifa (TV y TF ofertados solo si la ficha los pone como «Ofertado»)."""
+    u = comun.get("unidad") or "€/MWh"
+    if modalidad == mo.FIJO:
+        cols = [(f"fijo_{k}", f"Fijo año {k} ({u})") for k in range(1, n_anios + 1)]
+    else:
+        cols = [("coef_mibgas", "Coef. MIBGAS")] + \
+            [(f"spread_{k}", f"Spread año {k} ({u})") for k in range(1, n_anios + 1)]
+    if comun.get("tv_modo") == "Ofertado":
+        cols.append(("tv_ofertado", f"TV ofertado ({u})"))
+    cols.append(("otros_var", f"Otros variables ({u})"))
+    if comun.get("tf_modo") == "Ofertado":
+        cols.append(("tf_ofertado", "TF ofertado (€/año)"))
+    cols.append(("fee_mes", "Fee (€/mes)"))
     return cols
 
 
-def numericas(n_anios: int) -> list:
-    return [t for _, t, k in columnas_precio(n_anios) if k == "num"]
-
-
-def fila_precio(p: motor.Precio, n_anios: int) -> dict:
-    """Precio → fila de tabla (vacío si no hay precio; el término variable, regulado)."""
-    p = p or motor.Precio(tv_modo="Regulado")
-    fila = {}
-    for attr, titulo, _ in columnas_precio(n_anios):
-        if attr.startswith(("fijo_", "spread_")):
-            lista = p.precio_fijo_anios if attr.startswith("fijo_") else p.spread_anios
-            k = int(attr.split("_")[1])
-            fila[titulo] = (list(lista or []) + [None] * k)[k - 2]
-        elif attr == "tipo":
-            fila[titulo] = p.tipo or SIN_TIPO
-        elif attr == "tv_modo":
-            fila[titulo] = p.modo_tv
-        else:
-            fila[titulo] = getattr(p, attr)
-    # ceros que no se han escrito: vacíos, para que se vea qué está relleno
-    for attr in ("precio_fijo", "coef_mibgas", "spread", "descuento", "tv_ofertado", "otros_var",
-                 "tf_ofertado", "fee_mes"):
-        titulo = next(t for a, t, _ in columnas_precio(n_anios) if a == attr)
-        if not fila[titulo]:
-            fila[titulo] = None
-    return fila
+def numericas(cols: list) -> list:
+    return [t for _, t in cols]
 
 
 def _n(v, defecto=None):
@@ -95,32 +74,52 @@ def _n(v, defecto=None):
     return float(v)
 
 
-def precio_de_fila(fila, n_anios: int):
-    """Fila de tabla → motor.Precio (None si no tiene tipo)."""
-    t = {titulo: fila[titulo] for _, titulo, _ in columnas_precio(n_anios)}
-    tipo = t["Tipo"] or None
-    if tipo not in mo.TIPOS:
+def _leer(p: motor.Precio, clave: str):
+    if clave == "fijo_1":
+        return p.precio_fijo
+    if clave == "spread_1":
+        return p.spread
+    if clave.startswith(("fijo_", "spread_")):
+        k = int(clave.split("_")[1])
+        lista = p.precio_fijo_anios if clave.startswith("fijo_") else p.spread_anios
+        return (list(lista or []) + [None] * k)[k - 2]
+    return getattr(p, clave)
+
+
+def fila_tabla(p: motor.Precio, cols: list) -> dict:
+    """Precio → fila (vacío si no hay precio; los ceros no escritos, vacíos)."""
+    fila = {}
+    for clave, titulo in cols:
+        v = _leer(p, clave) if p is not None and p.tipo else None
+        fila[titulo] = None if v in (0, 0.0) else v
+    return fila
+
+
+def precio_de_fila(fila, cols: list, modalidad: str, comun: dict, n_anios: int,
+                   base: motor.Precio = None):
+    """Fila → motor.Precio con la modalidad y lo común de la ficha (None si no tiene ningún
+    precio). Parte del precio que había (base): lo que no sale en la tabla se conserva."""
+    import copy
+    v = {clave: _n(fila[titulo]) for clave, titulo in cols}
+    if all(x is None for c, x in v.items() if c.startswith(("fijo_", "spread_", "coef"))):
         return None
-    return motor.Precio(
-        tipo=tipo, unidad=t["Unidad"] or "€/MWh", precio_fijo=_n(t["Fijo año 1"], 0.0),
-        coef_mibgas=_n(t["Coef. MIBGAS"], 0.0), spread=_n(t["Spread año 1"], 0.0),
-        precio_fijo_anios=[_n(t[f"Fijo año {k}"]) for k in range(2, n_anios + 1)],
-        spread_anios=[_n(t[f"Spread año {k}"]) for k in range(2, n_anios + 1)],
-        descuento=_n(t["Descuento"], 0.0), multiplicador=_n(t["Multiplicador"], 1.0) or 1.0,
-        tv_modo=t["Término variable"] or "Regulado", tv_ofertado=_n(t["TV ofertado"], 0.0),
-        otros_var=_n(t["Otros variables"], 0.0), tf_modo=t["Término fijo"] or "Regulado",
-        tf_ofertado=_n(t["TF ofertado (€/año)"], 0.0), fee_mes=_n(t["Fee (€/mes)"], 0.0),
-        gts_cnmc_aparte=bool(t["GTS y CNMC aparte"]))
-
-
-def config_precio(n_anios: int) -> dict:
-    return {"Tipo": st.column_config.SelectboxColumn(options=TIPOS),
-            "Unidad": st.column_config.SelectboxColumn(options=mo.UNIDADES, required=True),
-            "Término variable": st.column_config.SelectboxColumn(options=list(mo.TV_MODOS),
-                                                                 required=True),
-            "Término fijo": st.column_config.SelectboxColumn(options=list(mo.TF_MODOS),
-                                                             required=True),
-            "GTS y CNMC aparte": st.column_config.CheckboxColumn()}
+    p = copy.deepcopy(base) if base is not None else motor.Precio()
+    p.tipo = modalidad
+    for k, x in comun.items():
+        setattr(p, k, x)
+    p.multiplicador = comun.get("multiplicador") or 1.0
+    if modalidad == mo.FIJO:
+        p.precio_fijo = v.get("fijo_1") or 0.0
+        p.precio_fijo_anios = [v.get(f"fijo_{k}") for k in range(2, n_anios + 1)]
+    else:
+        # con spread y sin coeficiente: coeficiente 1 (MIBGAS + spread)
+        p.coef_mibgas = v.get("coef_mibgas") if v.get("coef_mibgas") is not None else 1.0
+        p.spread = v.get("spread_1") or 0.0
+        p.spread_anios = [v.get(f"spread_{k}") for k in range(2, n_anios + 1)]
+    for clave in ("tv_ofertado", "otros_var", "tf_ofertado", "fee_mes"):
+        if clave in v:
+            setattr(p, clave, v[clave] or 0.0)
+    return p
 
 
 SUM_COLS = ["Suministro", "CUPS", "Tarifa", "Telemedida", "Qd (kWh/día)", "Impuesto (IEH)",
@@ -137,8 +136,9 @@ def tabla_suministros(e: mo.EstudioGas) -> pd.DataFrame:
 
 
 def renombrar(e: mo.EstudioGas, antes: str, despues: str) -> None:
-    """Cambia el nombre de un suministro también en las ofertas (precios propios y excluidos)."""
-    for o in e.ofertas:
+    """Cambia el nombre de un suministro también en el contrato actual y las ofertas (precios
+    propios y excluidos)."""
+    for o in e.ofertas + ([e.actual] if e.actual is not None else []):
         if antes in o.precios_punto:
             o.precios_punto[despues] = o.precios_punto.pop(antes)
         if antes in o.puntos_excluidos:
@@ -209,14 +209,13 @@ def n_anios_estudio(e: mo.EstudioGas) -> int:
     return max([1] + [motor.n_ventanas(int(o.duracion_meses or 12)) for o in e.ofertas])
 
 
-def tabla_contrato_actual(e: mo.EstudioGas, n_anios: int) -> pd.DataFrame:
-    return pd.DataFrame([{"Suministro": s.nombre, **fila_precio(s.contrato_actual, n_anios)}
-                         for s in e.suministros])
+def n_anios_de(e: mo.EstudioGas, o: mo.OfertaGas) -> int:
+    """El contrato actual se proyecta a la oferta más larga; cada oferta, en su duración."""
+    return n_anios_estudio(e) if o.es_actual else motor.n_ventanas(int(o.duracion_meses or 12))
 
 
-def aplicar_contrato_actual(e: mo.EstudioGas, df: pd.DataFrame, n_anios: int) -> None:
-    for s, (_, f) in zip(e.suministros, df.iterrows()):
-        s.contrato_actual = precio_de_fila(f, n_anios) or motor.Precio()
+def columnas_de(e: mo.EstudioGas, o: mo.OfertaGas) -> list:
+    return columnas_tabla(o.modalidad_efectiva(), o.comun(), n_anios_de(e, o))
 
 
 def tarifas_estudio(e: mo.EstudioGas) -> list:
@@ -224,15 +223,15 @@ def tarifas_estudio(e: mo.EstudioGas) -> list:
 
 
 def tabla_precios_tarifa(e: mo.EstudioGas, o: mo.OfertaGas) -> pd.DataFrame:
-    n = motor.n_ventanas(int(o.duracion_meses or 12))
-    return pd.DataFrame([{"Tarifa": t, **fila_precio(o.precios.get(t), n)}
-                         for t in tarifas_estudio(e)])
+    cols = columnas_de(e, o)
+    return pd.DataFrame([{"Tarifa": t, **fila_tabla(o.precios.get(t), cols)}
+                         for t in tarifas_estudio(e)], columns=["Tarifa"] + numericas(cols))
 
 
-def aplicar_precios_tarifa(o: mo.OfertaGas, df: pd.DataFrame) -> None:
-    n = motor.n_ventanas(int(o.duracion_meses or 12))
+def aplicar_precios_tarifa(e: mo.EstudioGas, o: mo.OfertaGas, df: pd.DataFrame) -> None:
+    cols, n = columnas_de(e, o), n_anios_de(e, o)
     for _, f in df.iterrows():
-        p = precio_de_fila(f, n)
+        p = precio_de_fila(f, cols, o.modalidad_efectiva(), o.comun(), n, o.precios.get(f["Tarifa"]))
         if p is None:
             o.precios.pop(f["Tarifa"], None)
         else:
@@ -240,16 +239,18 @@ def aplicar_precios_tarifa(o: mo.OfertaGas, df: pd.DataFrame) -> None:
 
 
 def tabla_precios_punto(e: mo.EstudioGas, o: mo.OfertaGas) -> pd.DataFrame:
-    n = motor.n_ventanas(int(o.duracion_meses or 12))
+    cols = columnas_de(e, o)
     return pd.DataFrame([{"Suministro": s.nombre, "Tarifa": s.tarifa,
-                          **fila_precio(o.precios_punto.get(s.nombre), n)}
-                         for s in e.suministros])
+                          **fila_tabla(o.precios_punto.get(s.nombre), cols)}
+                         for s in e.suministros],
+                        columns=["Suministro", "Tarifa"] + numericas(cols))
 
 
-def aplicar_precios_punto(o: mo.OfertaGas, df: pd.DataFrame) -> None:
-    n = motor.n_ventanas(int(o.duracion_meses or 12))
+def aplicar_precios_punto(e: mo.EstudioGas, o: mo.OfertaGas, df: pd.DataFrame) -> None:
+    cols, n = columnas_de(e, o), n_anios_de(e, o)
     for _, f in df.iterrows():
-        p = precio_de_fila(f, n)
+        p = precio_de_fila(f, cols, o.modalidad_efectiva(), o.comun(), n,
+                           o.precios_punto.get(f["Suministro"]))
         if p is None:
             o.precios_punto.pop(f["Suministro"], None)
         else:
@@ -446,14 +447,12 @@ def _mercado(e: mo.EstudioGas):
 
 def _contrato_actual(e: mo.EstudioGas):
     estilo.seccion(4, "Contrato actual", "Se proyecta a toda la duración de las ofertas")
-    n = n_anios_estudio(e)
-    st.caption("Precio de energía en su unidad (€/MWh, €/kWh o c€/kWh). Fijo: precio de cada año "
-               "(vacío = el del año anterior). Indexado: coef. × MIBGAS + spread. Término "
-               "variable regulado, incluido en el precio u ofertado; término fijo regulado "
-               "(peajes + cargo) u ofertado en €/año.")
-    aplicar_contrato_actual(e, ap.editor(
-        tabla_contrato_actual(e, n), f"ag_act_{_v()}_{n}", numericas(n), hide_index=True,
-        use_container_width=True, disabled=["Suministro"], column_config=config_precio(n)), n)
+    st.caption("Se rellena con la misma ficha que una oferta. Para comparar cada oferta se suma "
+               "el coste del contrato actual en sus mismos meses; si dura menos, se repiten los "
+               "precios de su último año.")
+    if e.actual is None:
+        e.actual = mo.contrato_actual_nuevo()
+    _ficha(e, e.actual, f"ag_act_{_v()}")
 
 
 def _cargar_catalogo(e: mo.EstudioGas):
@@ -542,65 +541,115 @@ def _guardar_catalogo(e: mo.EstudioGas, o: mo.OfertaGas, i: int):
                 almacen.registrar_actividad(ap._usuario(), MODULO, "Alta en catálogo", nombre)
 
 
-def _formulario_oferta(e: mo.EstudioGas, o: mo.OfertaGas, i: int):
-    k = f"ag_of{i}_{_v()}"
-    origen = o.origen_catalogo or {}
-    if origen.get("id"):
-        st.caption(f"Del catálogo: «{origen.get('nombre')}» (nº {origen['id']}, versión "
-                   f"{origen.get('version') or 1}).")
-    c1, c2, c3 = st.columns(3)
-    o.comercializadora = ap._txt(c1, "Comercializadora", o.comercializadora, k + "com")
-    ap._gestor(o, c2, c3, k)
-    c1, c2, c3, c4 = st.columns(4)
-    o.producto = ap._txt(c1, "Producto / descripción", o.producto, k + "prod")
-    o.nombre_propio = ap._txt(c2, "Nombre en el análisis (vacío = comercializadora · producto)",
-                              o.nombre_propio, k + "nom")
-    o.duracion_meses = ap._entero(c3, "Duración (meses)", 1, motor.MAX_MESES,
-                                  o.duracion_meses or 12, k + "dur")
-    o.ronda = ap._entero(c4, "Ronda", 1, 20, o.ronda or 1, k + "ronda")
-    c1, c2, c3, c4 = st.columns(4)
-    propia = ap._chk(c1, "Otra fecha de inicio", o.fecha_inicio is not None, k + "ini_si",
-                     help="Si empieza otro día que el estudio; si no, el inicio del suministro.")
-    o.fecha_inicio = (ap._dia(c2, "Inicio de esta oferta", o.fecha_inicio or e.fecha_inicio,
-                              k + "ini", format="DD-MM-YYYY") or e.fecha_inicio) if propia else None
-    o.validez = ap._txt(c3, "Validez de la oferta", o.validez or "", k + "val") or None
-    o.indice = ap._sel(c4, "Índice de las indexadas", list(mo.INDICES), o.indice, k + "ind",
-                       help="El cálculo solo valora MIBGAS (PVB). TTF y Brent se anotan pero no "
-                            "entran en el resultado.")
-    t_tar, t_pun, t_exc, t_cob, t_cond = st.tabs(["Precios por tarifa", "Precio por suministro",
-                                                  "Suministros incluidos", "Coberturas",
-                                                  "Condiciones"])
-    n = motor.n_ventanas(int(o.duracion_meses or 12))
-    with t_tar:
-        st.caption("Una fila por tarifa de los suministros. Tipo vacío = no oferta esa tarifa (se "
-                   "toma el contrato actual en esas fechas). Años 2, 3… vacíos = el del año "
-                   "anterior.")
-        aplicar_precios_tarifa(o, ap.editor(
-            tabla_precios_tarifa(e, o), f"{k}_tar_{n}", numericas(n), hide_index=True,
-            use_container_width=True, disabled=["Tarifa"], column_config=config_precio(n)))
-    with t_pun:
-        st.caption("Solo si la oferta da a un suministro un precio distinto del de su tarifa. "
-                   "Tipo vacío = el de su tarifa.")
-        aplicar_precios_punto(o, ap.editor(
-            tabla_precios_punto(e, o), f"{k}_pun_{n}", numericas(n), hide_index=True,
-            use_container_width=True, disabled=["Suministro", "Tarifa"],
-            column_config=config_precio(n)))
-    with t_exc:
-        nombres = [s.nombre for s in e.suministros]
-        clave = k + "excl"
-        if clave not in st.session_state:
-            st.session_state[clave] = [x for x in nombres if x not in o.puntos_excluidos]
-        incluidos = st.multiselect("Suministros que incluye la oferta", nombres, key=clave,
-                                   help="Los que no incluye se valoran con el contrato actual "
-                                        "en las mismas fechas (oferta parcial).")
-        o.puntos_excluidos = {x for x in nombres if x not in incluidos}
-    with t_cob:
-        st.caption("Solo en las indexadas: parte del consumo de cada año de contrato a un precio "
-                   "cerrado (en €/MWh, sustituye a MIBGAS en esa parte).")
-        aplicar_coberturas(o, ap.editor(tabla_coberturas(o), f"{k}_cob_{n}",
-                                        [COB_PCT, COB_PRECIO], {COB_PCT: 2, COB_PRECIO: 4},
-                                        hide_index=True, disabled=["Año de contrato"]))
-    with t_cond:
+def _ficha(e: mo.EstudioGas, o: mo.OfertaGas, k: str):
+    """Ficha del contrato actual o de una oferta, como la de electricidad: configuración (con la
+    modalidad, lo común y la fórmula), precios por tarifa (y propios de algún suministro),
+    suministros incluidos, coberturas (indexadas) y condiciones."""
+    from analisis_gas import ayudas
+    from analisis_ofertas import comercializadoras as coms
+    actual = o.es_actual
+    pestanas = ["Configuración", "Precios"] + ([] if actual else ["Suministros incluidos"]) + \
+        (["Coberturas"] if not actual and o.modalidad_efectiva() == mo.INDEXADO else []) + \
+        ["Condiciones"]
+    tabs = dict(zip(pestanas, st.tabs(pestanas)))
+    with tabs["Configuración"]:
+        c1, c2, c3 = st.columns(3)
+        o.comercializadora = ap._sel(c1, "Comercializadora", coms.opciones(o.comercializadora),
+                                     o.comercializadora, k + "com",
+                                     format_func=lambda c: c or "— Elige —",
+                                     help="Escribe para buscar en la lista.")
+        ap._gestor(o, c2, c3, k)
+        c1, c2, c3, c4 = st.columns([2, 1, 1, 1])
+        if not actual:
+            o.nombre_propio = ap._txt(c1, "Nombre de la oferta", o.nombre_propio, k + "nom",
+                                      help="Cómo se llama en el análisis, el PDF y el Excel "
+                                           "(se le añade la duración).")
+        o.producto = ap._txt(c1 if actual else c2, "Producto / descripción", o.producto,
+                             k + "prod")
+        modalidad = ap._sel(c2 if actual else c3, "Modalidad", mo.MODALIDADES,
+                            o.modalidad_efectiva(), k + "mod",
+                            help="Fijo: precio fijo de cada año. Indexado MIBGAS: coeficiente × "
+                                 "MIBGAS + spread, con coberturas si las tiene.")
+        if not actual:
+            o.duracion_meses = ap._entero(c4, "Duración (meses)", 1, motor.MAX_MESES,
+                                          o.duracion_meses or 12, k + "dur")
+            c1, c2, c3, c4 = st.columns(4)
+            o.ronda = ap._entero(c1, "Ronda", 1, 20, o.ronda or 1, k + "ronda")
+            propia = ap._chk(c2, "Inicio distinto al del estudio", o.fecha_inicio is not None,
+                             k + "ini_si")
+            o.fecha_inicio = (ap._dia(c2, "Inicio de esta oferta", o.fecha_inicio or e.fecha_inicio,
+                                      k + "ini", format="DD-MM-YYYY") or e.fecha_inicio) \
+                if propia else None
+            o.validez = ap._txt(c3, "Validez de la oferta", o.validez or "", k + "val") or None
+            if modalidad == mo.INDEXADO:
+                o.indice = ap._sel(c4, "Índice", list(mo.INDICES), o.indice, k + "ind",
+                                   help="El cálculo solo valora MIBGAS (PVB). TTF y Brent se "
+                                        "anotan pero no entran en el resultado.")
+        comun = o.comun()
+        c1, c2, c3, c4, c5 = st.columns(5)
+        unidad = ap._sel(c1, "Unidad de la energía", mo.UNIDADES, comun["unidad"], k + "uni")
+        descuento = estilo.casilla_decimal(c2, f"Descuento ({unidad})", comun["descuento"],
+                                           k + "desc", minimo=0.0,
+                                           help="Se resta del precio fijo o del spread.")
+        multiplicador = estilo.casilla_decimal(c3, "Multiplicador", comun["multiplicador"],
+                                               k + "mult", minimo=0.0,
+                                               help="Sobre toda la energía (mermas, 1,015…).")
+        tv = ap._sel(c4, "Término variable (peajes)", list(mo.TV_MODOS), comun["tv_modo"],
+                     k + "tv", help="Regulado: peaje variable de su tarifa. Incluido: dentro del "
+                                    "precio. Ofertado: el de la tabla de precios.")
+        tf = ap._sel(c5, "Término fijo", list(mo.TF_MODOS), comun["tf_modo"], k + "tf",
+                     help="Regulado: peajes y cargo de su tarifa (por cliente o por capacidad). "
+                          "Ofertado: el de la tabla de precios (€/año).")
+        gts = ap._chk(st, "Repercute aparte la cuota GTS y la tasa CNMC",
+                      comun["gts_cnmc_aparte"], k + "gts")
+        o.aplicar_comun(modalidad=modalidad, unidad=unidad, descuento=descuento,
+                        multiplicador=multiplicador or 1.0, tv_modo=tv, tf_modo=tf,
+                        gts_cnmc_aparte=gts)
+        energia, coste, leyenda = ayudas.formula_latex(o)
+        with st.container(border=True):
+            st.markdown("##### Fórmula " + ("del contrato actual" if actual else "de esta oferta"))
+            st.caption("Tal y como la calcula la aplicación. Compárala con la del contrato o la "
+                       "oferta de la comercializadora.")
+            st.latex(energia)
+            st.latex(coste)
+            st.caption("  \n".join("· " + x for x in leyenda))
+    cols = columnas_de(e, o)
+    clave_t = f"{k}_{o.modalidad_efectiva()}_{len(cols)}_{'_'.join(t for _, t in cols)}"
+    with tabs["Precios"]:
+        st.caption("Una fila por tarifa de los suministros. Sin precio = " +
+                   ("sin contrato para esa tarifa." if actual else
+                    "no oferta esa tarifa (se toma el contrato actual en esas fechas).") +
+                   " Años 2, 3… vacíos = el del año anterior." +
+                   (" Coef. MIBGAS vacío = 1." if o.modalidad_efectiva() == mo.INDEXADO else ""))
+        aplicar_precios_tarifa(e, o, ap.editor(
+            tabla_precios_tarifa(e, o), clave_t + "_tar", numericas(cols), hide_index=True,
+            use_container_width=True, disabled=["Tarifa"]))
+        with st.expander("Precio propio de algún suministro",
+                         expanded=bool(o.precios_punto)):
+            st.caption("Solo si un suministro tiene un precio distinto del de su tarifa; vacío = "
+                       "el de su tarifa.")
+            aplicar_precios_punto(e, o, ap.editor(
+                tabla_precios_punto(e, o), clave_t + "_pun", numericas(cols), hide_index=True,
+                use_container_width=True, disabled=["Suministro", "Tarifa"]))
+    if "Suministros incluidos" in tabs:
+        with tabs["Suministros incluidos"]:
+            nombres = [s.nombre for s in e.suministros]
+            clave = k + "excl"
+            if clave not in st.session_state:
+                st.session_state[clave] = [x for x in nombres if x not in o.puntos_excluidos]
+            incluidos = st.multiselect("Suministros que incluye la oferta", nombres, key=clave,
+                                       help="Los que no incluye se valoran con el contrato "
+                                            "actual en las mismas fechas (oferta parcial).")
+            o.puntos_excluidos = {x for x in nombres if x not in incluidos}
+    if "Coberturas" in tabs:
+        with tabs["Coberturas"]:
+            st.caption("Parte del consumo de cada año de contrato a un precio cerrado (€/MWh, "
+                       "sustituye a MIBGAS en esa parte).")
+            n = motor.n_ventanas(int(o.duracion_meses or 12))
+            aplicar_coberturas(o, ap.editor(tabla_coberturas(o), f"{k}_cob_{n}",
+                                            [COB_PCT, COB_PRECIO], {COB_PCT: 2, COB_PRECIO: 4},
+                                            hide_index=True, disabled=["Año de contrato"]))
+    with tabs["Condiciones"]:
         c1, c2 = st.columns(2)
         for m, (clave, nombre) in enumerate(CONDICIONES):
             o.condiciones[clave] = ap._txt(c1 if m % 2 == 0 else c2, nombre,
@@ -642,7 +691,7 @@ def _ofertas(e: mo.EstudioGas):
         st.session_state.ag_oferta = max(0, i - 1)
         _subir_version()
         st.rerun()
-    _formulario_oferta(e, o, i)
+    _ficha(e, o, f"ag_of{i}_{_v()}")
     _guardar_catalogo(e, o, i)
 
 
@@ -655,75 +704,101 @@ def _controles(e: mo.EstudioGas, res: dict):
         st.warning(a)
 
 
-def _grafica(e: mo.EstudioGas):
-    cm = rs.coste_mensual(e)
-    datos = [{"Mes": fecha, "Serie": s["nombre"], "Coste (€)": v}
-             for s in cm["series"] for (_, _, fecha), v in zip(cm["meses"], s["valores"])
-             if v is not None]
-    if not datos:
-        return
-    graf = alt.Chart(pd.DataFrame(datos)).mark_line(point=True).encode(
-        x=alt.X("Mes:T", title=None, axis=alt.Axis(format="%m/%Y")),
-        y=alt.Y("Coste (€):Q", title="Coste mensual (€, sin IVA)"),
-        color=alt.Color("Serie:N", title=None, legend=alt.Legend(orient="bottom")),
-        tooltip=["Serie", alt.Tooltip("Mes:T", format="%m/%Y"),
-                 alt.Tooltip("Coste (€):Q", format=",.0f")])
-    st.altair_chart(graf, use_container_width=True)
+def _ofertas_grafica(res: dict) -> list:
+    """Ofertas (OfertaGas) de la gráfica de coste mensual: la de la pantalla, el PDF y el
+    Excel (como en electricidad)."""
+    calculadas = [r["objeto"] for r in res["ofertas"]]
+    todas = list(range(len(calculadas)))
+    elegidas = st.multiselect(
+        "Ofertas de la gráfica de coste mensual (también en el PDF y el Excel)", todas,
+        default=todas, key=f"ag_grafica_{len(todas)}_{_v()}",
+        format_func=lambda i: f"{calculadas[i].nombre} · {calculadas[i].duracion_meses} M"
+        + (f" · {calculadas[i].ronda}ª ronda" if calculadas[i].ronda > 1 else ""),
+        help="Una línea por oferta y otra del contrato actual con el coste de cada mes (sin "
+             "IVA). Vacío: sin gráfica.")
+    if len(elegidas) > 8:
+        st.caption(":orange[Con más de 8 líneas la gráfica se lee peor.]")
+    st.session_state.ag_grafica = [calculadas[i] for i in elegidas]
+    return st.session_state.ag_grafica
 
 
 def _resultados(e: mo.EstudioGas, res: dict) -> list:
     estilo.seccion(7, "Resultados", "Primer año y periodo total frente al contrato actual")
     filas = rs.comparativa(res)
+    if not filas:
+        st.info("Añade ofertas para ver la comparativa.")
+        return filas
     act = res["actual"]
     c1, c2, c3 = st.columns(3)
-    c1.metric("Contrato actual, año 1", numeros.texto(act["total"], 0) + " €")
-    mejores = rs.mejores(filas)
-    for col, tipo in ((c2, "Fija"), (c3, "Indexada")):
-        m = mejores[tipo]
-        col.metric(f"Mejor {tipo.lower()}", f"{m['oferta']} · {m['duracion']} m" if m else "—",
-                   (pct(m["variacion_pct"]) if m else None),
-                   delta_color="inverse")
-    if not filas:
-        st.info("Aún no hay ofertas que se puedan calcular.")
-        return filas
-    estilo.tabla_es(tabla_comparativa(filas), hide_index=True, use_container_width=True,
-                    formatos=FORMATOS_COMPARATIVA)
+    c1.metric("Contrato actual (primer año)", f"{numeros.texto(act['total'], 0)} €/año")
+    c2.metric("€/MWh", numeros.texto(act["eur_mwh"], 2))
+    c3.metric("Consumo anual", f"{numeros.texto(res['consumo_total'] / 1000, 0)} MWh")
     st.caption("Año 1: los 12 primeros meses de cada oferta frente al contrato actual en esos "
                "mismos días. Periodo: media anual en su duración (total × 12 / meses) frente "
                "al actual en los mismos meses. Ranking por separado de fijas e indexadas. "
                "Importes sin IVA.")
-    _grafica(e)
-    with st.expander("Coste del año 1 por suministro"):
+    estilo.tabla_es(tabla_comparativa(filas), hide_index=True, use_container_width=True,
+                    formatos=FORMATOS_COMPARATIVA)
+    for t, f in rs.mejores(filas).items():
+        if f:
+            st.markdown(f"**Mejor oferta ({t.lower()}):** {f['oferta']} {f['duracion']} meses · "
+                        f"{numeros.texto(f['anio1'], 0)} €/año ({pct(f['variacion_pct'])} frente "
+                        "al contrato actual)")
+    elegidas = _ofertas_grafica(res)
+    if elegidas:
+        import graficos
+        cm = rs.coste_mensual(e, elegidas)
+        graf = graficos.grafico_coste_mensual([d for _, _, d in cm["meses"]], cm["series"])
+        if graf is not None:
+            st.altair_chart(graf, use_container_width=True)
+    t_merc, t_esc, t_rondas, t_sum = st.tabs(
+        ["Mercado previsto", "Escenarios MIBGAS", "Rondas", "Coste por suministro"])
+    with t_merc:
+        cuadro = rs.cuadro_mercado(e)
+        estilo.tabla_es(pd.DataFrame(
+            [{"Trimestre": f"Q{q}", **{str(a): cuadro["trimestres"][a][q]
+                                       for a in cuadro["anios"]}} for q in range(1, 5)]
+            + [{"Trimestre": "Media anual", **{str(a): cuadro["medias"][a]
+                                               for a in cuadro["anios"]}}]),
+            hide_index=True, formatos={str(a): 2 for a in cuadro["anios"]})
+        st.caption("MIBGAS previsto (€/MWh) de los meses que cubren las ofertas (sección 3).")
+    with t_esc:
+        pasos = st.slider("Variación de MIBGAS (±%)", 5, 50, 20, 5, key="ag_esc")
+        if st.button("Calcular escenarios", key="ag_esc_btn",
+                     help="Coste del primer año de cada oferta con toda la curva de MIBGAS "
+                          "subida o bajada ese porcentaje (las fijas no cambian)."):
+            esc = rs.escenarios(e, (-pasos / 100, 0.0, pasos / 100))
+            tabla = pd.DataFrame([{"Oferta": f["oferta"], "Meses": f["duracion"],
+                                   **{f"MIBGAS {x['variacion'] * 100:+.0f} % (€)":
+                                      x["filas"][i]["anio1"] for x in esc},
+                                   **{f"Variación con MIBGAS {x['variacion'] * 100:+.0f} %":
+                                      x["filas"][i]["variacion_pct"] for x in esc}}
+                                  for i, f in enumerate(esc[1]["filas"])])
+            estilo.tabla_es(tabla, hide_index=True, use_container_width=True, formatos={
+                c: (0 if "(€)" in c else pct) for c in tabla.columns
+                if c.startswith(("MIBGAS", "Variación"))})
+    with t_rondas:
+        rondas = rs.rondas(filas)
+        if not rondas:
+            st.caption("Ninguna comercializadora tiene más de una ronda.")
+        for r in rondas:
+            st.markdown(f"**{r['comercializadora']}**")
+            estilo.tabla_es(pd.DataFrame([{"Ronda": f["ronda"], "Meses": f["duracion"],
+                                           "Año 1 (€)": f["anio1"],
+                                           "Variación": f["variacion_pct"]}
+                                          for f in r["rondas"]]), hide_index=True,
+                            formatos={"Año 1 (€)": 0, "Variación": pct})
+    with t_sum:
         estilo.tabla_es(pd.DataFrame([{
-            "Suministro": f["suministro"], "Consumo (kWh)": f["consumo"], "Actual (€)": f["actual"],
+            "Suministro": f["suministro"], "Consumo (kWh)": f["consumo"],
+            "Actual (€)": f["actual"],
             **{r["oferta"] + f" ({r['duracion_meses']} m)" + ("" if v["ofertado"] else " *"):
                v["total"] for r in res["ofertas"] for n, v in f["ofertas"].items()
                if n == r["n"]}} for f in rs.coste_suministros(res)]),
             hide_index=True, use_container_width=True,
             formatos={c: 0 for c in ["Consumo (kWh)", "Actual (€)"]})
-        st.caption("* Sin precio en la oferta: contrato actual en esas fechas.")
-    with st.expander("Detalle mensual del año 1 (un suministro)"):
-        c1, c2 = st.columns(2)
-        nombre = c1.selectbox("Suministro", [s.nombre for s in e.suministros], key="ag_det_sum")
-        opciones = [None] + [r["objeto"] for r in res["ofertas"]]
-        o = c2.selectbox("Con", opciones, key="ag_det_of",
-                         format_func=lambda x: "Contrato actual" if x is None else
-                         f"{x.nombre} ({x.duracion_meses} m)")
-        meses = rs.detalle_mensual(e, nombre, o)
-        df = pd.DataFrame([{"Desde": m["desde"].strftime("%d-%m-%Y"), "Consumo (kWh)": m["consumo"],
-                            **{t: m[c] for c, t in rs.CONCEPTOS}, "Total (€)": m["total"]}
-                           for m in meses])
-        estilo.tabla_es(df, hide_index=True, use_container_width=True,
-                        formatos={c: 2 for c in df.columns if c != "Desde"})
-    with st.expander("Escenarios de mercado (MIBGAS ± 10 % y 20 %)"):
-        filas_esc = []
-        for x in rs.escenarios(e):
-            for f in x["filas"]:
-                filas_esc.append({"MIBGAS": pct(x["variacion"], 0),
-                                  "Oferta": f"{f['oferta']} ({f['duracion']} m)",
-                                  "Año 1 (€)": f["anio1"], "Variación (%)": f["variacion_pct"]})
-        estilo.tabla_es(pd.DataFrame(filas_esc), hide_index=True, use_container_width=True,
-                        formatos={"Año 1 (€)": 0, "Variación (%)": pct})
+        st.caption("Coste del primer año. * Sin precio en la oferta: contrato actual en esas "
+                   "fechas.")
     return filas
 
 
@@ -735,19 +810,15 @@ def _informes(e: mo.EstudioGas, res: dict, ref: str):
     """Informe PDF para el cliente y Excel de resultados (se guardan con el análisis)."""
     from analisis_gas import informes
     from analisis_ofertas import informe_pdf
-    calculadas = [r["objeto"] for r in res["ofertas"]]
-    grafica = st.multiselect(
-        "Ofertas de la gráfica de coste mensual (PDF)", list(range(len(calculadas))),
-        default=list(range(len(calculadas))), key=f"ag_inf_graf_{len(calculadas)}_{_v()}",
-        format_func=lambda i: f"{calculadas[i].nombre} · {calculadas[i].duracion_meses} M",
-        help="Una línea por oferta y otra del contrato actual. Vacío: todas.")
+    grafica = st.session_state.get("ag_grafica")
+    if grafica is None:
+        grafica = [r["objeto"] for r in res["ofertas"]]
     if st.button("Preparar informes (Excel y PDF)", disabled=not res["ofertas"],
                  key="ag_preparar_inf"):
         with st.spinner("Generando…"):
             tecnico = informe_pdf.tecnico_de(ap._usuario())
-            st.session_state.ag_excel = informes.excel(e, res, ref, tecnico)
-            st.session_state.ag_pdf = informes.pdf(e, res, ref, tecnico,
-                                                   [calculadas[i] for i in grafica] or None)
+            st.session_state.ag_excel = informes.excel(e, res, ref, tecnico, grafica)
+            st.session_state.ag_pdf = informes.pdf(e, res, ref, tecnico, grafica)
     if st.session_state.get("ag_excel"):
         nombre = _nombre_fichero(e, ref)
         c1, c2 = st.columns(2)
@@ -944,8 +1015,11 @@ def pagina_catalogo():
                f"{ap._fecha_hora(r['fecha'])} por {nombres.get(r['usuario'], r['usuario'])}")
     if not cat.vigente_en(r, hoy):
         st.warning("No vigente hoy." if r["estado"] != cat.BAJA else "Dada de baja.")
-    n = motor.n_ventanas(int(o.duracion_meses or 12))
-    estilo.tabla_es(pd.DataFrame([{"Tarifa": t, **fila_precio(p, n)}
+    cols = columnas_tabla(o.modalidad_efectiva(), o.comun(),
+                          motor.n_ventanas(int(o.duracion_meses or 12)))
+    st.caption(f"{o.modalidad_efectiva()} · " + " · ".join(
+        f"{k}: {v}" for k, v in o.comun().items() if k in ("unidad", "tv_modo", "tf_modo")))
+    estilo.tabla_es(pd.DataFrame([{"Tarifa": t, **fila_tabla(p, cols)}
                                   for t, p in sorted(o.precios.items())]),
                     hide_index=True, use_container_width=True)
     usuario = ap._usuario()

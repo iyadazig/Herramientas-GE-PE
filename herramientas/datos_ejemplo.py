@@ -178,11 +178,14 @@ def estudio_gas(id_solicitud: int):
     from analisis_gas import servicio as sv
     e = sv.estudio_desde_solicitud(almacen.solicitud(id_solicitud))
     avisos = sv.preparar(e)
+    e.actual.comercializadora = "GAS ACTUAL (EJEMPLO)"
+    e.actual.condiciones = {"pago": "Domiciliación a 30 días"}
+    e.actual.precios = {t: motor.Precio("Fijo", 58.4, tv_modo="Regulado", gts_cnmc_aparte=True,
+                                        fee_mes=6.0) for t in ("RL.4", "RL.5")}
     for s in e.suministros:
-        s.contrato_actual = motor.Precio("Fijo", 58.4, tv_modo="Regulado", gts_cnmc_aparte=True,
-                                         fee_mes=6.0)
         s.alquiler_mes = 1.85
-    fija = mg.OfertaGas("GAS UNO (EJEMPLO)", "Fijo 12 m", duracion_meses=12,
+    fija = mg.OfertaGas("GAS UNO (EJEMPLO)", "Fijo 12 m", nombre_propio="Gas Uno · Fijo 12 m",
+                        modalidad=mg.FIJO, duracion_meses=12,
                         gestor="Gestor gas 1 (ejemplo)", email_gestor="gas1@example.com",
                         validez="15 días", precios={
                             "RL.4": motor.Precio("Fijo", 54.9, tv_modo="Regulado",
@@ -190,7 +193,9 @@ def estudio_gas(id_solicitud: int):
                             "RL.5": motor.Precio("Fijo", 52.3, tv_modo="Regulado",
                                                  gts_cnmc_aparte=True)},
                         condiciones={"pago": "Domiciliación a 15 días"})
-    indexada = mg.OfertaGas("GAS DOS (EJEMPLO)", "MIBGAS + spread 18 m", duracion_meses=18,
+    indexada = mg.OfertaGas("GAS DOS (EJEMPLO)", "MIBGAS + spread 18 m",
+                            nombre_propio="Gas Dos · MIBGAS 18 m", modalidad=mg.INDEXADO,
+                            duracion_meses=18,
                             gestor="Gestor gas 2 (ejemplo)", email_gestor="gas2@example.com",
                             coberturas=[(0.5, 38.0), (0.3, 36.5)], precios={
                                 "RL.4": motor.Precio("Indexado MIBGAS", coef_mibgas=1.0,

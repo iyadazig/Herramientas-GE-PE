@@ -11,6 +11,7 @@ Tablas para la app y los informes, a partir de modelo.calcular (motor.estudio):
     detalle_mensual   conceptos mes a mes de un suministro con una oferta (año 1)
     coste_mensual     coste mensual de la cartera del actual y de las ofertas (gráficas)
     escenarios        coste de cada oferta con la curva de MIBGAS × (1 + x)
+    cuadro_mercado    MIBGAS previsto por trimestre de cada año que cubren las ofertas
     rondas            evolución de cada comercializadora entre rondas
 """
 
@@ -74,6 +75,7 @@ def detalle_mensual(e: mo.EstudioGas, nombre_suministro: str, oferta: mo.OfertaG
                     ) -> list:
     """Conceptos de cada mes del primer año de un suministro con una oferta (o con el contrato
     actual si oferta es None), como la hoja «Detalle mensual» de la plantilla. Suma = año 1."""
+    mo.aplicar_actual(e)
     s = next(x for x in e.suministros if x.nombre == nombre_suministro)
     ini = (oferta.fecha_inicio if oferta and oferta.fecha_inicio else None) or e.fecha_inicio
     pr = s.contrato_actual
@@ -96,6 +98,7 @@ def coste_mensual(e: mo.EstudioGas, elegidas: list = None) -> dict:
     """Coste mensual de la cartera (sin IVA) del contrato actual y de las ofertas elegidas
     (OfertaGas; por defecto todas las calculables) durante su duración, para las gráficas.
     {"meses": [(año, mes, desde)], "series": [{"nombre", "actual", "valores"}]}."""
+    mo.aplicar_actual(e)
     par, curva = e.parametros(), e.curva()
     ofertas = [o for o in (elegidas if elegidas is not None else e.ofertas) if o.calculable()]
     n = max([12] + [int(o.duracion_meses or 12) for o in ofertas])
@@ -154,3 +157,34 @@ def rondas(filas: list) -> list:
     return [{"comercializadora": lista[0]["comercializadora"],
              "rondas": sorted(lista, key=lambda f: (f["ronda"], f["duracion"]))}
             for lista in por_com.values() if len({f["ronda"] for f in lista}) > 1]
+
+
+def meses_ofertas(e: mo.EstudioGas) -> list:
+    """(año, mes) que cubre alguna oferta calculable (o los 12 primeros si no hay ofertas)."""
+    meses = set()
+    for o in [x for x in e.ofertas if x.calculable()] or [None]:
+        ini = (o.fecha_inicio if o is not None and o.fecha_inicio else None) or e.fecha_inicio
+        n = int(o.duracion_meses or 12) if o is not None else 12
+        for a, m, _, _ in motor.tramos(ini, motor.sumar_meses(ini, n)):
+            meses.add((a, m))
+    return sorted(meses)
+
+
+def cuadro_mercado(e: mo.EstudioGas) -> dict:
+    """MIBGAS previsto (€/MWh) por trimestre de cada año natural que cubren las ofertas (solo
+    los trimestres con algún mes suyo) y la media anual de esos meses.
+    {"anios": [...], "trimestres": {año: {1..4: precio o None}}, "medias": {año: precio}}."""
+    curva = e.curva()
+    por_anio = {}
+    for a, m in meses_ofertas(e):
+        v = curva.get((a, m))
+        if v is not None:
+            por_anio.setdefault(a, []).append((m, v))
+    anios = sorted(por_anio)
+    trim = {a: {q: None for q in range(1, 5)} for a in anios}
+    for a in anios:
+        for q in range(1, 5):
+            v = [x for m, x in por_anio[a] if (m - 1) // 3 + 1 == q]
+            trim[a][q] = sum(v) / len(v) if v else None
+    medias = {a: sum(x for _, x in por_anio[a]) / len(por_anio[a]) for a in anios}
+    return {"anios": anios, "trimestres": trim, "medias": medias}
