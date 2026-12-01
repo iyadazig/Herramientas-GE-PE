@@ -1903,8 +1903,8 @@ def _resultados(e: mo.Estudio, res: dict):
 
 
 # «7. Resultados» → Mercado previsto y Apuntamiento estimado / cliente: con dos decimales
-COLS_MERCADO = {"trimestre": "Trimestre", "previsto": "Previsto (€/MWh)",
-                "omip": "OMIP (€/MWh)", "omie": "OMIE (€/MWh)", "ssaa": "SSAA (€/MWh)"}
+COLS_MERCADO = {"trimestre": "Trimestre", "previsto": "OMIE previsto (€/MWh)",
+                "omip": "OMIP (€/MWh)", "omie": "OMIE (€/MWh)", "ssaa": "SSAA previsto (€/MWh)"}
 FORMATOS_MERCADO = {t: 2 for c, t in COLS_MERCADO.items() if c != "trimestre"}
 COLS_APUNTAMIENTOS = {"nombre": "Oferta", "comercializadora": "Comercializadora",
                       "estimado": "Con el apuntamiento estimado (€/año)",
