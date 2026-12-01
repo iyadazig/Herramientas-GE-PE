@@ -226,16 +226,18 @@ def notas(e: mo.EstudioGas, anios: list, medias: list) -> list:
 
 
 def _resumen(e: mo.EstudioGas, res: dict, ref: str, ancho: float, n_cols: int,
-             ancho_of: float) -> list:
+             ancho_of: float, sufijo: str = "", mejora: dict = None) -> list:
     filas = filas_informe(res)
     act = {"nombre": nombre_actual(e), "total": res["actual"]["total"],
            "eur_mwh": res["actual"]["eur_mwh"]}
-    h = _cabecera(e, ancho, "RESUMEN DEL ESTUDIO DE OFERTAS DE RENOVACIÓN · GAS NATURAL", ref)
+    h = _cabecera(e, ancho, "RESUMEN DEL ESTUDIO DE OFERTAS DE RENOVACIÓN · GAS NATURAL"
+                  + sufijo, ref)
     for tipo, titulo in (("Fijo", "Estimación facturación ofertas a precio fijo (€/año)"),
                          ("Indexado", "Estimación facturación ofertas indexadas (€/año)")):
         de_tipo = [f for f in filas if f["tipo"] == tipo]
         if de_tipo:
-            h += [ip._tabla_ofertas(titulo, de_tipo, act, n_cols, ancho_of), Spacer(1, 3 * mm)]
+            h += [ip._tabla_ofertas(titulo, de_tipo, act, n_cols, ancho_of, mejora),
+                  Spacer(1, 3 * mm)]
     if not filas:
         h += [Paragraph("No hay ofertas calculadas.", _st("g_sin", 9, alin=0)), Spacer(1, 3 * mm)]
     cuadro, anios, medias = _cuadro_mercado(e, [r["objeto"] for r in res["ofertas"]])
@@ -304,10 +306,13 @@ def _condiciones(e: mo.EstudioGas, filas: list, ancho: float) -> Table:
 
 
 def pdf(e: mo.EstudioGas, res: dict, ref: str = "", tecnico: dict = None,
-        grafica: list = None) -> bytes:
+        grafica: list = None, ronda: int = None, mejora: dict = None) -> bytes:
     """Informe PDF sobre el papel de GE&PE, con el formato del de electricidad. grafica: ofertas
-    (OfertaGas) de la gráfica de coste mensual (None: todas las calculadas; []: sin gráfica)."""
+    (OfertaGas) de la gráfica de coste mensual (None: todas las calculadas; []: sin gráfica).
+    ronda: informe de una ronda (va en los títulos); mejora: fila «Mejora frente a la ronda
+    anterior» (resultados.mejora_ronda_anterior), como electricidad."""
     tecnico = tecnico or {}
+    sufijo = f" · {ronda}ª RONDA" if ronda else ""
     filas = filas_informe(res)
     n_cols = max(1, sum(f["tipo"] == "Fijo" for f in filas),
                  sum(f["tipo"] == "Indexado" for f in filas))
@@ -322,7 +327,8 @@ def pdf(e: mo.EstudioGas, res: dict, ref: str = "", tecnico: dict = None,
         util = ancho - ip.COL_ETIQ - ip.COL_MIN
         ancho_c = min(max(ip.COL_OF_MAX, 90 * mm / n_cols), util / n_cols)
         tam, ancho_of = candidato, ancho_c
-        if ip._alto(_resumen(e, res, ref, ancho, n_cols, ancho_c), ancho) <= alto:
+        if ip._alto(_resumen(e, res, ref, ancho, n_cols, ancho_c, sufijo, mejora),
+                    ancho) <= alto:
             break
     hoy = e.fecha or dt.date.today()
     if grafica is None:
@@ -334,9 +340,9 @@ def pdf(e: mo.EstudioGas, res: dict, ref: str = "", tecnico: dict = None,
     h += [Spacer(1, 5 * mm), Paragraph("<b>Consumo de cada mes de la cartera (kWh)</b>",
                                        _st("g_gc", 9, alin=0)),
           _grafica_consumo(e, ancho, 62 * mm), PageBreak()]
-    h += _resumen(e, res, ref, ancho, n_cols, ancho_of)
+    h += _resumen(e, res, ref, ancho, n_cols, ancho_of, sufijo, mejora)
     if filas and grafica:
-        h += [PageBreak()] + _cabecera(e, ancho, "EVOLUCIÓN DEL COSTE MENSUAL", ref)
+        h += [PageBreak()] + _cabecera(e, ancho, "EVOLUCIÓN DEL COSTE MENSUAL" + sufijo, ref)
         h += [Paragraph("Coste mensual sin IVA de todos los suministros (energía, peajes y "
                         "cargos, cuota GTS y tasa CNMC, alquiler e Impuesto sobre "
                         "Hidrocarburos). Cada oferta llega hasta donde dura; el contrato actual "
@@ -345,7 +351,7 @@ def pdf(e: mo.EstudioGas, res: dict, ref: str = "", tecnico: dict = None,
               Spacer(1, 2 * mm),
               ip.grafica_coste_mensual(datos_grafica(e, grafica), ancho,
                                        min(alto - 40 * mm, ancho * 0.45))]
-    h += [PageBreak()] + _cabecera(e, ancho, "CONDICIONES DE LAS OFERTAS", ref)
+    h += [PageBreak()] + _cabecera(e, ancho, "CONDICIONES DE LAS OFERTAS" + sufijo, ref)
     h += [_condiciones(e, filas, ancho)]
 
     paginas = []
@@ -456,8 +462,9 @@ def _grafica_excel(ws, n_meses: int, n_series: int) -> None:
 
 
 def excel(e: mo.EstudioGas, res: dict, ref: str = "", tecnico: dict = None,
-          grafica: list = None) -> bytes:
-    """grafica: ofertas (OfertaGas) de la gráfica de coste mensual (None: todas)."""
+          grafica: list = None, ronda: int = None, mejora: dict = None) -> bytes:
+    """grafica: ofertas (OfertaGas) de la gráfica de coste mensual (None: todas). ronda y
+    mejora: como en pdf()."""
     from analisis_ofertas.informe_excel import _nombre_hoja
     tecnico = tecnico or {}
     filas = rs.comparativa(res)
@@ -467,7 +474,8 @@ def excel(e: mo.EstudioGas, res: dict, ref: str = "", tecnico: dict = None,
     mo.aplicar_actual(e)
 
     # ---- Resumen
-    ws = _hoja(wb, "Resumen", "Estudio de ofertas de renovación · Gas natural", e, ref)
+    ws = _hoja(wb, "Resumen", "Estudio de ofertas de renovación · Gas natural"
+               + (f" · {ronda}ª ronda" if ronda else ""), e, ref)
     ws["A3"] = (f"Realizado por {tecnico.get('nombre') or '-'}"
                 + (f" ({tecnico['email']})" if tecnico.get("email") else "")
                 + f" el {(e.fecha or dt.date.today()):%d/%m/%Y}. Importes sin IVA.")
@@ -486,6 +494,9 @@ def excel(e: mo.EstudioGas, res: dict, ref: str = "", tecnico: dict = None,
               f["puntos_ofertados"], f["anio1"], f["eur_mwh"], f["actual_anio1"], f["variacion"],
               f["variacion_pct"], f["ranking_anio1"], f["media_periodo"], f["actual_periodo"],
               f["diferencia_periodo_pct"], f["ranking_periodo"]] for f in filas]
+    if mejora is not None:                       # como la fila del PDF
+        cab = cab + ["Mejora frente a la ronda anterior (año 1)"]
+        datos = [d + [ip.texto_mejora(mejora.get(f["n"]))] for d, f in zip(datos, filas)]
     sig = _tabla(ws, sig, cab, datos, {
         "Año 1 (€)": EUR, "€/MWh": EUR2, "Actual año 1 (€)": EUR, "Variación (€)": EUR,
         "Variación (%)": PCT, "Media anual del periodo (€)": EUR,

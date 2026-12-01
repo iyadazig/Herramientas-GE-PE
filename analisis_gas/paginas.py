@@ -816,6 +816,51 @@ def _nombre_fichero(e: mo.EstudioGas, ref: str) -> str:
     return re.sub(r"[^\w-]", "_", ref or e.cliente or "analisis")[:40]
 
 
+def _ronda_del_informe(res: dict) -> tuple:
+    """Como electricidad: (resultado con las ofertas del informe, ronda o None, mejora frente a
+    la ronda anterior o None). Con ofertas de más de una ronda se elige la ronda (se cargan sus
+    ofertas y se pueden añadir o quitar otras) y si se añade la fila de mejora."""
+    todas = [r["n"] for r in res["ofertas"]]
+    rondas_ = rs.rondas_con_ofertas(res)
+    if len(rondas_) < 2:
+        # una sola ronda: todas marcadas, y se quitan las que no van al informe
+        nombre_de = {r["n"]: f"{r['objeto'].nombre} · {r['duracion_meses']} M"
+                     for r in res["ofertas"]}
+        elegidas = st.multiselect("Ofertas que entran en el informe", todas, default=todas,
+                                  key=f"ag_inf_ofertas_unica_{len(todas)}_{_v()}",
+                                  format_func=nombre_de.get,
+                                  help="Quita las que no quieras en el PDF, el Excel y el correo.")
+        if not elegidas:
+            st.warning("Elige al menos una oferta para el informe.")
+        return rs.solo_ofertas(res, elegidas), None, None
+    nombre_de = {r["n"]: f"{r['objeto'].nombre} · {r['duracion_meses']} M · "
+                         f"{int(r['objeto'].ronda or 1)}ª ronda" for r in res["ofertas"]}
+    c1, c2 = st.columns([1, 3])
+    opciones = rondas_ + ["Todas"]
+    ronda = c1.selectbox("Ronda del informe", opciones, index=len(rondas_) - 1,
+                         key=f"ag_inf_ronda_{_v()}",
+                         format_func=lambda r: "Todas las ofertas" if r == "Todas" else f"{r}ª ronda",
+                         help="El PDF y el Excel salen solo con las ofertas de esa ronda (puedes "
+                              "añadir o quitar otras al lado). El título y el nombre del fichero "
+                              "llevan la ronda.")
+    defecto = todas if ronda == "Todas" else rs.ofertas_de_ronda(res, ronda)
+    elegidas = c2.multiselect("Ofertas que entran en el informe", todas, default=defecto,
+                              key=f"ag_inf_ofertas_{ronda}_{_v()}", format_func=nombre_de.get,
+                              help="Se cargan las de la ronda elegida; añade o quita las que "
+                                   "necesites.")
+    if not elegidas:
+        st.warning("Elige al menos una oferta para el informe.")
+    mejora = None
+    if ronda != "Todas" and ronda > 1:
+        if st.checkbox("Añadir la fila «Mejora frente a la ronda anterior»",
+                       key=f"ag_inf_mejora_{ronda}_{_v()}",
+                       help="Una fila más en el resumen con lo que ha mejorado el coste del primer "
+                            "año de cada oferta frente a la de la misma comercializadora en la "
+                            "ronda anterior (misma modalidad y duración si la hay)."):
+            mejora = rs.mejora_ronda_anterior(res, elegidas)
+    return rs.solo_ofertas(res, elegidas), (None if ronda == "Todas" else ronda), mejora
+
+
 def _informes(e: mo.EstudioGas, res: dict, ref: str):
     """Informe PDF para el cliente, Excel de resultados (se guardan con el análisis) y borrador
     del correo, como electricidad."""
@@ -825,29 +870,21 @@ def _informes(e: mo.EstudioGas, res: dict, ref: str):
     if grafica is None:
         grafica = [r["objeto"] for r in res["ofertas"]]
     st.markdown("#### Informes y correo")
-    # como electricidad: todas marcadas, y se quitan las que no van al informe
-    todas = [r["n"] for r in res["ofertas"]]
-    nombre_de = {r["n"]: f"{r['objeto'].nombre} · {r['duracion_meses']} M"
-                 + (f" · {r['objeto'].ronda}ª ronda" if (r["objeto"].ronda or 1) > 1 else "")
-                 for r in res["ofertas"]}
-    elegidas = st.multiselect("Ofertas que entran en el informe", todas, default=todas,
-                              key=f"ag_inf_ofertas_{len(todas)}_{_v()}",
-                              format_func=nombre_de.get,
-                              help="Quita las que no quieras en el PDF, el Excel y el correo.")
-    if not elegidas:
-        st.warning("Elige al menos una oferta para el informe.")
-    res = rs.solo_ofertas(res, elegidas)
+    res, ronda_inf, mejora = _ronda_del_informe(res)
     grafica = [o for o in grafica if any(r["objeto"] is o for r in res["ofertas"])]
     if st.button("Preparar informes (Excel y PDF) y borrador del correo",
                  disabled=not res["ofertas"],
                  key="ag_preparar_inf"):
         with st.spinner("Generando…"):
             tecnico = informe_pdf.tecnico_de(ap._usuario())
-            st.session_state.ag_excel = informes.excel(e, res, ref, tecnico, grafica)
-            st.session_state.ag_pdf = informes.pdf(e, res, ref, tecnico, grafica)
+            st.session_state.ag_excel = informes.excel(e, res, ref, tecnico, grafica,
+                                                       ronda=ronda_inf, mejora=mejora)
+            st.session_state.ag_pdf = informes.pdf(e, res, ref, tecnico, grafica,
+                                                   ronda=ronda_inf, mejora=mejora)
             st.session_state.ag_correo = correo.borrador(e, res, ref)
+            st.session_state.ag_inf_sufijo = f"_ronda{ronda_inf}" if ronda_inf else ""
     if st.session_state.get("ag_excel"):
-        nombre = _nombre_fichero(e, ref)
+        nombre = _nombre_fichero(e, ref) + st.session_state.get("ag_inf_sufijo", "")
         c1, c2, c3 = st.columns(3)
         estilo.boton_descarga(MODULO, c1, "Informe Excel", st.session_state.ag_excel,
                               f"estudio_gas_{nombre}.xlsx", XLSX, type="primary",

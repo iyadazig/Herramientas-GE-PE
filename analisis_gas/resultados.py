@@ -166,6 +166,54 @@ def solo_ofertas(res: dict, numeros) -> dict:
     return dict(res, ofertas=ofertas, mejor_oferta=mejor)
 
 
+def _ronda(r: dict) -> int:
+    return int(getattr(r.get("objeto"), "ronda", 1) or 1)
+
+
+def _com(r: dict) -> str:
+    return (getattr(r.get("objeto"), "comercializadora", "") or "").strip().upper()
+
+
+def rondas_con_ofertas(res: dict) -> list:
+    """Rondas (1, 2, 3…) que tienen alguna oferta, de menor a mayor."""
+    return sorted({_ronda(r) for r in res["ofertas"]})
+
+
+def ofertas_de_ronda(res: dict, ronda: int) -> list:
+    """Nº (r["n"]) de las ofertas de esa ronda."""
+    return [r["n"] for r in res["ofertas"] if _ronda(r) == ronda]
+
+
+def mejora_ronda_anterior(res: dict, numeros) -> dict:
+    """{n: {"anterior", "ronda_anterior", "anio1_anterior", "dif", "variacion"}} de las ofertas
+    elegidas (su nº) que tienen una oferta de la misma comercializadora en una ronda anterior:
+    la más reciente, preferiblemente con la misma modalidad y duración (como electricidad).
+    Compara el coste del primer año."""
+    por_n = {r["n"]: r for r in res["ofertas"]}
+    salida = {}
+    for n in numeros:
+        r = por_n.get(n)
+        if r is None:
+            continue
+        o, ronda = r["objeto"], _ronda(r)
+        previas = [x for x in res["ofertas"] if _com(x) == _com(r) and _ronda(x) < ronda]
+        if not previas:
+            continue
+
+        def afinidad(x):
+            misma_mod = x["objeto"].modalidad_efectiva() == o.modalidad_efectiva()
+            misma_dur = x["duracion_meses"] == r["duracion_meses"]
+            return (misma_mod and misma_dur, misma_dur, misma_mod, _ronda(x))
+        previa = max(previas, key=afinidad)
+        antes = previa["total"]
+        if not antes:
+            continue
+        salida[n] = {"anterior": previa["oferta"], "ronda_anterior": _ronda(previa),
+                     "anio1_anterior": antes, "dif": r["total"] - antes,
+                     "variacion": r["total"] / antes - 1}
+    return salida
+
+
 def rondas(filas: list) -> list:
     """Comercializadoras con más de una ronda: [{"comercializadora", "rondas": [filas]}]."""
     por_com = {}

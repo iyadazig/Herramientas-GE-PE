@@ -253,7 +253,10 @@ pago. La factura y la curva no salen del PC.
     y 12 / más de 12 meses, conclusiones, recomendación y notas). La fórmula de la ficha
     (`ayudas.formula_latex`) usa símbolos cortos (E, TV, O, Q, TF…) explicados en la leyenda.
     Informes y correo se preparan en
-    «8. Guardar»; PDF y Excel se guardan con el análisis. `parametros.py`: tablas de «Parámetros utilizados»
+    «8. Guardar», como electricidad: «Ronda del informe» (con varias rondas), «Ofertas que entran
+    en el informe» (`resultados.solo_ofertas`: ranking y mejor oferta entre ellas) y la fila
+    «Mejora frente a la ronda anterior» (`resultados.mejora_ronda_anterior`); PDF y Excel se
+    guardan con el análisis. `parametros.py`: tablas de «Parámetros utilizados»
     sin Streamlit. Las variaciones del motor son fracciones: en pantalla, `paginas.pct`.
   - Comprobado con la plantilla Excel: `python -m herramientas.comparar_plantilla_gas ESTUDIO.xlsx`
     lee un estudio de la plantilla (con `importar_plantilla` de `..\Plantilla_estudios_gas`), lo

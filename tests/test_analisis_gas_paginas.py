@@ -96,6 +96,37 @@ class Tablas(unittest.TestCase):
         self.assertEqual(len(filas), esperadas)                      # sin la quitada
         self.assertIn("RESULTADOS", correo.borrador(self.e, sub)["texto"])
 
+    def test_ronda_del_informe_y_mejora(self):
+        """Como electricidad: ofertas de una ronda y fila «Mejora frente a la ronda anterior»."""
+        import io
+        import fitz
+        import openpyxl
+        from analisis_gas import informes
+        res = mo.calcular(self.e)
+        self.assertEqual(rs.rondas_con_ofertas(res), [1, 2])
+        r2 = rs.ofertas_de_ronda(res, 2)
+        self.assertEqual(len(r2), 1)
+        mejora = rs.mejora_ronda_anterior(res, r2)
+        m = mejora[r2[0]]
+        actual = next(r for r in res["ofertas"] if r["n"] == r2[0])
+        self.assertEqual(m["ronda_anterior"], 1)
+        self.assertAlmostEqual(m["dif"], actual["total"] - m["anio1_anterior"], places=6)
+        self.assertEqual(rs.mejora_ronda_anterior(res, rs.ofertas_de_ronda(res, 1)), {})
+        sub = rs.solo_ofertas(res, r2)
+        pdf = informes.pdf(self.e, sub, "REF", ronda=2, mejora=mejora)
+        with fitz.open(stream=pdf, filetype="pdf") as d:
+            texto = " ".join(" ".join(p.get_text() for p in d).split())
+        for trozo in ("GAS NATURAL · 2ª RONDA", "Mejora frente a la ronda anterior",
+                      "vs 1ª ronda", "CONDICIONES DE LAS OFERTAS · 2ª RONDA"):
+            self.assertIn(trozo, texto)
+        wb = openpyxl.load_workbook(io.BytesIO(informes.excel(self.e, sub, "REF", ronda=2,
+                                                              mejora=mejora)))
+        textos = [c.value for row in wb["Resumen"].iter_rows() for c in row
+                  if isinstance(c.value, str)]
+        self.assertIn("Mejora frente a la ronda anterior (año 1)", textos)
+        self.assertTrue(any("vs 1ª ronda" in t for t in textos))
+        self.assertTrue(any("2ª ronda" in t for t in textos))
+
     def test_escenarios_por_oferta(self):
         """Con MIBGAS ±50 % cambia el orden del ranking: cada fila sigue siendo la misma oferta."""
         esc = rs.escenarios(self.e, (-0.5, 0.0, 0.5))
