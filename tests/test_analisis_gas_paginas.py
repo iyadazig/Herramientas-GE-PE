@@ -74,6 +74,28 @@ class Tablas(unittest.TestCase):
         self.assertNotIn("TV", coste)                               # incluido en el precio
         self.assertLess(len(coste), 200)                            # cabe en el recuadro
 
+    def test_solo_ofertas_del_informe(self):
+        """Las ofertas elegidas para el informe: ranking y mejor oferta entre ellas."""
+        import io
+        import openpyxl
+        from analisis_gas import correo, informes
+        res = mo.calcular(self.e)
+        fijas = [r for r in res["ofertas"] if r["tipo"] == "Fija"]
+        quitada = next(r for r in fijas if r["ranking_anio1"] == 1)
+        sub = rs.solo_ofertas(res, [r["n"] for r in res["ofertas"] if r is not quitada])
+        self.assertEqual(len(sub["ofertas"]), len(res["ofertas"]) - 1)
+        nuevas = [r for r in sub["ofertas"] if r["tipo"] == "Fija"]
+        self.assertEqual(sorted(r["ranking_anio1"] for r in nuevas), list(range(1, len(nuevas) + 1)))
+        self.assertIsNot(sub["mejor_oferta"]["Fija"], quitada)
+        self.assertEqual(quitada["ranking_anio1"], 1)                # el original no cambia
+        wb = openpyxl.load_workbook(io.BytesIO(informes.excel(self.e, sub, "REF")))
+        ws = wb["Precios ofertas"]
+        filas = [r for r in ws.iter_rows(min_row=5, values_only=True) if r[0]]
+        esperadas = sum(len(r["objeto"].precios) + len(r["objeto"].precios_punto)
+                        for r in sub["ofertas"])
+        self.assertEqual(len(filas), esperadas)                      # sin la quitada
+        self.assertIn("RESULTADOS", correo.borrador(self.e, sub)["texto"])
+
     def test_escenarios_por_oferta(self):
         """Con MIBGAS ±50 % cambia el orden del ranking: cada fila sigue siendo la misma oferta."""
         esc = rs.escenarios(self.e, (-0.5, 0.0, 0.5))

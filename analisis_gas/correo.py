@@ -183,7 +183,7 @@ def borrador(e: mo.EstudioGas, res: dict, ref: str = "",
         n += 1
         t.extend([f"  • {x}" for x in frases] + [""])
         h.append("<ul>" + "".join(f"<li>{escape(x)}</li>" for x in frases) + "</ul>")
-    cm = rs.cuadro_mercado(e)
+    cm = rs.cuadro_mercado(e, [r["objeto"] for r in res["ofertas"]])
     if any(f["tipo"] == "Indexada" for f in filas):
         otras = inf.notas(e, cm["anios"], [cm["medias"][a] for a in cm["anios"]])[:2]
     else:

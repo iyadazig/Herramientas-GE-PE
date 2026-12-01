@@ -433,3 +433,19 @@ class PaginaAnalisis(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TablasResultados(unittest.TestCase):
+    def test_mercado_y_apuntamientos_con_dos_decimales(self):
+        import numeros
+        from analisis_ofertas import paginas as pg
+        df = numeros.tabla(pg.tabla_mercado_previsto([{"trimestre": "Q1-28", "anio": 2028, "q": 1,
+                                              "previsto": 81.5896666, "omip": 82.83,
+                                              "omie": 58.0233333, "ssaa": 24.1466666}]),
+                           formatos=pg.FORMATOS_MERCADO)
+        self.assertEqual(df.iloc[0].tolist(), ["Q1-28", "81,59", "82,83", "58,02", "24,15"])
+        df = numeros.tabla(pg.tabla_apuntamientos([{
+            "nombre": "A", "comercializadora": "B", "estimado": 1000.126, "cliente": 1010.0,
+            "diferencia": 9.874, "variacion": 0.009874, "cups_con_curva": 1}]),
+            formatos=pg.FORMATOS_APUNTAMIENTOS)
+        self.assertEqual(df.iloc[0].tolist()[2:6], ["1.000,13", "1.010,00", "9,87", "+0,99 %"])

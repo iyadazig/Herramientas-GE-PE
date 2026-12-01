@@ -150,6 +150,22 @@ def escenarios(e: mo.EstudioGas, variaciones=(-0.2, -0.1, 0.0, 0.1, 0.2)) -> lis
     return salida
 
 
+def solo_ofertas(res: dict, numeros) -> dict:
+    """El resultado con solo esas ofertas (su nº, r["n"]) y el contrato actual, para el informe:
+    el ranking (dentro de fijas e indexadas) y la mejor oferta se calculan entre ellas."""
+    elegidas = set(numeros)
+    ofertas = [dict(r) for r in res["ofertas"] if r["n"] in elegidas]
+    for tipo in ("Fija", "Indexada"):
+        grupo = [r for r in ofertas if r["tipo"] == tipo]
+        for campo, clave in (("ranking_anio1", "variacion"),
+                             ("ranking_periodo", "diferencia_periodo_pct")):
+            for i, r in enumerate(sorted(grupo, key=lambda x: x[clave]), 1):
+                r[campo] = i
+    mejor = {t: next((r for r in ofertas if r["tipo"] == t and r["ranking_anio1"] == 1), None)
+             for t in ("Fija", "Indexada")}
+    return dict(res, ofertas=ofertas, mejor_oferta=mejor)
+
+
 def rondas(filas: list) -> list:
     """Comercializadoras con más de una ronda: [{"comercializadora", "rondas": [filas]}]."""
     por_com = {}
@@ -160,10 +176,11 @@ def rondas(filas: list) -> list:
             for lista in por_com.values() if len({f["ronda"] for f in lista}) > 1]
 
 
-def meses_ofertas(e: mo.EstudioGas) -> list:
-    """(año, mes) que cubre alguna oferta calculable (o los 12 primeros si no hay ofertas)."""
+def meses_ofertas(e: mo.EstudioGas, ofertas: list = None) -> list:
+    """(año, mes) que cubre alguna oferta calculable (de `ofertas`, por defecto todas; o los 12
+    primeros si no hay ofertas)."""
     meses = set()
-    for o in [x for x in e.ofertas if x.calculable()] or [None]:
+    for o in [x for x in (e.ofertas if ofertas is None else ofertas) if x.calculable()] or [None]:
         ini = (o.fecha_inicio if o is not None and o.fecha_inicio else None) or e.fecha_inicio
         n = int(o.duracion_meses or 12) if o is not None else 12
         for a, m, _, _ in motor.tramos(ini, motor.sumar_meses(ini, n)):
@@ -171,13 +188,13 @@ def meses_ofertas(e: mo.EstudioGas) -> list:
     return sorted(meses)
 
 
-def cuadro_mercado(e: mo.EstudioGas) -> dict:
+def cuadro_mercado(e: mo.EstudioGas, ofertas: list = None) -> dict:
     """MIBGAS previsto (€/MWh) por trimestre de cada año natural que cubren las ofertas (solo
     los trimestres con algún mes suyo) y la media anual de esos meses.
     {"anios": [...], "trimestres": {año: {1..4: precio o None}}, "medias": {año: precio}}."""
     curva = e.curva()
     por_anio = {}
-    for a, m in meses_ofertas(e):
+    for a, m in meses_ofertas(e, ofertas):
         v = curva.get((a, m))
         if v is not None:
             por_anio.setdefault(a, []).append((m, v))

@@ -168,10 +168,10 @@ def cabecera(f: dict) -> str:
     return ip.cabecera_oferta(f).replace("<br/>", " ")
 
 
-def _cuadro_mercado(e: mo.EstudioGas) -> tuple:
+def _cuadro_mercado(e: mo.EstudioGas, ofertas: list = None) -> tuple:
     """Precio de MIBGAS estimado por trimestre de cada año que cubren las ofertas y su media
     anual (como el «Precio de mercado estimado» de electricidad)."""
-    c = rs.cuadro_mercado(e)
+    c = rs.cuadro_mercado(e, ofertas)
     anios = c["anios"]
     cab = [Paragraph("Trimestre", _st("gq0", 8, True))] + [
         Paragraph(str(a), _st("gqa", 8, True)) for a in anios]
@@ -238,7 +238,7 @@ def _resumen(e: mo.EstudioGas, res: dict, ref: str, ancho: float, n_cols: int,
             h += [ip._tabla_ofertas(titulo, de_tipo, act, n_cols, ancho_of), Spacer(1, 3 * mm)]
     if not filas:
         h += [Paragraph("No hay ofertas calculadas.", _st("g_sin", 9, alin=0)), Spacer(1, 3 * mm)]
-    cuadro, anios, medias = _cuadro_mercado(e)
+    cuadro, anios, medias = _cuadro_mercado(e, [r["objeto"] for r in res["ofertas"]])
     m = e.mercado or {}
     sesion = (dt.date.fromisoformat(m["sesion_omip"]).strftime("%d/%m/%Y")
               if m.get("sesion_omip") else "-")
@@ -513,7 +513,8 @@ def excel(e: mo.EstudioGas, res: dict, ref: str = "", tecnico: dict = None,
            {**{m.capitalize(): KWH for m in MESES}, "Total": KWH, "% con ese tipo": PCT,
             "Qd (kWh/día)": KWH, "Alquiler (€/mes)": EUR2}, {"Suministro": 26, "CUPS": 24})
 
-    n = max([1] + [motor.n_ventanas(int(o.duracion_meses or 12)) for o in e.ofertas])
+    del_informe = [r["objeto"] for r in res["ofertas"]]            # las elegidas
+    n = max([1] + [motor.n_ventanas(int(o.duracion_meses or 12)) for o in del_informe])
     # ---- Contrato actual (la ficha, como una oferta, y el precio de cada suministro)
     ws = _hoja(wb, "Contrato actual", "Contrato actual", e, ref)
     a = e.actual or mo.contrato_actual_nuevo()
@@ -532,7 +533,7 @@ def excel(e: mo.EstudioGas, res: dict, ref: str = "", tecnico: dict = None,
     ws = _hoja(wb, "Precios ofertas", "Precios de las ofertas (por tarifa y por suministro)",
                e, ref)
     datos = []
-    for o in e.ofertas:
+    for o in del_informe:
         indice = o.indice if o.modalidad_efectiva() == mo.INDEXADO else ""
         for t, p in sorted(o.precios.items()):
             datos.append([o.nombre, o.comercializadora, o.duracion_meses, o.ronda, indice,

@@ -1860,8 +1860,8 @@ def _resultados(e: mo.Estudio, res: dict):
         ["Mercado previsto", "Escenarios OMIP", "Apuntamiento estimado / cliente", "Rondas",
          "Coste por CUPS"])
     with t_merc:
-        estilo.tabla_es(pd.DataFrame(resultados.cuadro_mercado(e)).drop(columns=["anio", "q"]),
-                        hide_index=True)
+        estilo.tabla_es(tabla_mercado_previsto(resultados.cuadro_mercado(e)), hide_index=True,
+                        use_container_width=True, formatos=FORMATOS_MERCADO)
     with t_esc:
         pasos = st.slider("Variación de OMIP (±%)", 5, 50, 20, 5, key="ao_esc")
         if st.button("Calcular escenarios", help=AY["escenarios"]):
@@ -1881,7 +1881,8 @@ def _resultados(e: mo.Estudio, res: dict):
             st.caption("Ningún CUPS tiene curva de un año completo (sección 3, «Curvas del "
                        "cliente»).")
         else:
-            estilo.tabla_es(pd.DataFrame(comp), hide_index=True, use_container_width=True)
+            estilo.tabla_es(tabla_apuntamientos(comp), hide_index=True,
+                            use_container_width=True, formatos=FORMATOS_APUNTAMIENTOS)
     with t_rondas:
         rondas = resultados.rondas(filas)
         if not rondas:
@@ -1899,6 +1900,31 @@ def _resultados(e: mo.Estudio, res: dict):
         estilo.tabla_es(cpc, hide_index=True, use_container_width=True,
                         formatos={c: 0 for c in cpc.columns if c != "CUPS"})
     return filas
+
+
+# «7. Resultados» → Mercado previsto y Apuntamiento estimado / cliente: con dos decimales
+COLS_MERCADO = {"trimestre": "Trimestre", "previsto": "Previsto (€/MWh)",
+                "omip": "OMIP (€/MWh)", "omie": "OMIE (€/MWh)", "ssaa": "SSAA (€/MWh)"}
+FORMATOS_MERCADO = {t: 2 for c, t in COLS_MERCADO.items() if c != "trimestre"}
+COLS_APUNTAMIENTOS = {"nombre": "Oferta", "comercializadora": "Comercializadora",
+                      "estimado": "Con el apuntamiento estimado (€/año)",
+                      "cliente": "Con el del cliente (€/año)", "diferencia": "Diferencia (€/año)",
+                      "variacion": "Variación", "cups_con_curva": "CUPS con curva"}
+FORMATOS_APUNTAMIENTOS = {
+    "Con el apuntamiento estimado (€/año)": 2, "Con el del cliente (€/año)": 2,
+    "Diferencia (€/año)": 2,
+    "Variación": lambda v: "" if v is None or v != v else numeros.porcentaje(v * 100, 2,
+                                                                            signo=True)}
+
+
+def tabla_mercado_previsto(cuadro: list) -> pd.DataFrame:
+    df = pd.DataFrame(cuadro, columns=["trimestre", "anio", "q", "previsto", "omip", "omie",
+                                       "ssaa"])
+    return df.drop(columns=["anio", "q"]).rename(columns=COLS_MERCADO)
+
+
+def tabla_apuntamientos(comp: list) -> pd.DataFrame:
+    return pd.DataFrame(comp, columns=list(COLS_APUNTAMIENTOS)).rename(columns=COLS_APUNTAMIENTOS)
 
 
 def _ronda_del_informe(res: dict) -> tuple:
@@ -1982,12 +2008,13 @@ def _grafica_resultados(res: dict):
 
 
 def _guardar_y_descargas(e: mo.Estudio, res: dict, filas: list):
-    st.markdown("#### Informes y correo")
+    estilo.seccion(8, "Guardar")                         # como el análisis de gas
     if "ao_ref_pendiente" in st.session_state:          # nombre de la versión recién guardada
         st.session_state["ao_ref_txt"] = st.session_state.pop("ao_ref_pendiente")
     ref = _txt(st, "Referencia del estudio", st.session_state.get("ao_ref", ""), "ao_ref_txt",
                help=AY["referencia"])
     st.session_state.ao_ref = ref
+    st.markdown("#### Informes y correo")
     res_inf, ronda_inf, mejora = _ronda_del_informe(res)
     # las de la gráfica de «7. Resultados» (todas si aún no se ha elegido)
     pos = st.session_state.get("ao_grafica_pos")

@@ -825,6 +825,19 @@ def _informes(e: mo.EstudioGas, res: dict, ref: str):
     if grafica is None:
         grafica = [r["objeto"] for r in res["ofertas"]]
     st.markdown("#### Informes y correo")
+    # como electricidad: todas marcadas, y se quitan las que no van al informe
+    todas = [r["n"] for r in res["ofertas"]]
+    nombre_de = {r["n"]: f"{r['objeto'].nombre} · {r['duracion_meses']} M"
+                 + (f" · {r['objeto'].ronda}ª ronda" if (r["objeto"].ronda or 1) > 1 else "")
+                 for r in res["ofertas"]}
+    elegidas = st.multiselect("Ofertas que entran en el informe", todas, default=todas,
+                              key=f"ag_inf_ofertas_{len(todas)}_{_v()}",
+                              format_func=nombre_de.get,
+                              help="Quita las que no quieras en el PDF, el Excel y el correo.")
+    if not elegidas:
+        st.warning("Elige al menos una oferta para el informe.")
+    res = rs.solo_ofertas(res, elegidas)
+    grafica = [o for o in grafica if any(r["objeto"] is o for r in res["ofertas"])]
     if st.button("Preparar informes (Excel y PDF) y borrador del correo",
                  disabled=not res["ofertas"],
                  key="ag_preparar_inf"):
