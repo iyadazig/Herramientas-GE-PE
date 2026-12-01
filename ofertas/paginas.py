@@ -794,7 +794,7 @@ def seccion_solicitud_ofertas(res: dict) -> None:
     if b3.button("Guardar solicitud" if not cargada or nueva is not None else
                  f"Guardar los cambios (nº {cargada['id']})", disabled=not listo,
                  help="Guarda el Excel, el texto del correo y todos los datos en el ordenador "
-                      "de la plataforma. Se consultan en «Solicitudes guardadas»."):
+                      "de la plataforma. Se consultan en «Solicitudes de ofertas guardadas»."):
         if cargada and nueva is None:
             id_sol = guardar(cabecera, comun, suministros, excel, texto,
                              usuario.get("usuario", ""), sobrescribir=cargada["id"])
@@ -808,7 +808,7 @@ def seccion_solicitud_ofertas(res: dict) -> None:
         st.session_state.sol_guardada = id_sol
     if st.session_state.get("sol_guardada"):
         st.success(f"Solicitud guardada con el nº {st.session_state.sol_guardada}. Está en "
-                   "«Estudios → Solicitudes guardadas».")
+                   "«Estudios de electricidad y gas → Solicitudes de ofertas guardadas».")
     if listo and st.session_state.get("sol_ver_correo"):
         st.markdown("#### Texto para el correo")
         st.caption("Cópialo con el botón de la esquina del recuadro y pégalo en el correo. Se "
@@ -885,7 +885,7 @@ def pagina_solicitudes_guardadas():
     solicitudes = almacen.listar_solicitudes()
     if not solicitudes:
         st.info("Todavía no hay solicitudes guardadas. Se guardan con el botón «Guardar "
-                "solicitud», al final de «Nueva solicitud».")
+                "solicitud», al final de «Nueva solicitud de oferta».")
         return
     nombres = {u["usuario"]: u["nombre"] for u in almacen.listar_usuarios()}
     c1, c2, c3 = st.columns([2, 1, 1])
@@ -936,12 +936,12 @@ def pagina_solicitudes_guardadas():
                           mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                           type="primary", disabled=not sol["excel"])
     if b2.button("Cargar en el formulario",
-                 help="Abre «Nueva solicitud» con esta solicitud para corregirla o "
+                 help="Abre «Nueva solicitud de oferta» con esta solicitud para corregirla o "
                       "reutilizarla. Al guardar se crea una nueva."):
         cargar_en_formulario(sol)
         if PAGINA_FORMULARIO is not None:
             st.switch_page(PAGINA_FORMULARIO)
-        st.success("Cargada: ve a «Nueva solicitud».")
+        st.success("Cargada: ve a «Nueva solicitud de oferta».")
 
     with st.expander("Texto del correo"):
         st.code(sol["texto"] or "", language=None, wrap_lines=True)

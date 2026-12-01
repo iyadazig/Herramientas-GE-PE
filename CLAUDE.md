@@ -82,11 +82,13 @@ pago. La factura y la curva no salen del PC.
 - **API de Gemweb**: `gemweb_extractor/paginas.py`, convertido de `API_Gemweb/app.py` (una función por
   operación: inventario, consumo por periodo, telelecturas, descarga masiva por CUPS,
   coste/consumo mensual, optimización de potencia, incoherencias, factura calculada).
-- **Estudios** (grupo del menú, antes «Ofertas» y «Estudio de potencia»). Lista única, por
-  tarea: Nueva solicitud (→ Solicitudes guardadas), Nuevo análisis (→ Análisis guardados,
-  Catálogo de ofertas), Estudio de potencia (→ Estudios de potencia guardados), Estudio de
-  reactiva (`estudio_reactiva/`, en preparación), Gestores comerciales y Parámetros utilizados.
-  El producto (electricidad o gas) se elige dentro de cada página, no en el menú. Se conservan
+- **Estudios**, en tres módulos del menú:
+  - **Estudios de electricidad y gas**: Nueva solicitud de oferta (→ Solicitudes de ofertas
+    guardadas), Nuevo análisis (→ Análisis guardados, Catálogo de ofertas), Gestores
+    comerciales y Parámetros utilizados. El producto (electricidad o gas) se elige dentro de
+    cada página, no en el menú.
+  - **Estudios de potencia**: Nuevo estudio de potencia (→ Estudios de potencia guardados).
+  - **Estudios de reactiva**: Estudio de reactiva (`estudio_reactiva/`, en preparación). Se conservan
   las rutas de antes (favoritos y enlaces de Mi espacio). La actividad sigue anotando
   «Solicitud de ofertas», «Análisis de ofertas» y «Estudio de potencia» por separado. Plan del
   gas: `PLAN_ESTUDIOS_GAS.md`.

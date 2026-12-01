@@ -2,7 +2,7 @@
 """
 PAGINA DE «ESTUDIO DE REACTIVA» de Herramientas GE&PE
 =====================================================
-Reservada en el menu de «Estudios»; el estudio todavia no esta hecho.
+Modulo propio del menu, «Estudios de reactiva»; el estudio todavia no esta hecho.
 """
 
 import streamlit as st

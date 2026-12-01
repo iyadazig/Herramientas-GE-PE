@@ -786,7 +786,7 @@ def _informe_y_guardar(pot, datos, res, seleccion, precios):
             if cargado:
                 cargado["id"] = pot["guardado"]
     if pot.get("guardado"):
-        st.success(f"Estudio guardado con el nº {pot['guardado']}. Está en «Estudios → "
+        st.success(f"Estudio guardado con el nº {pot['guardado']}. Está en «Estudios de potencia → "
                    "Estudios de potencia guardados».")
 
 
@@ -829,7 +829,7 @@ def pagina_nuevo_estudio():
 
 
 def cargar_en_formulario(estudio: dict) -> None:
-    """Deja el estudio guardado listo en «Estudio de potencia» (sin la curva original: se usan las
+    """Deja el estudio guardado listo en «Nuevo estudio de potencia» (sin la curva original: se usan las
     curvas ya leidas que se guardaron)."""
     datos = estudio["datos"]
     _reiniciar()
@@ -854,7 +854,7 @@ def pagina_estudios_guardados():
     estudios = almacen.listar_estudios_potencia()
     if not estudios:
         st.info("Todavía no hay estudios guardados. Se guardan con el botón «Guardar estudio», al "
-                "final de «Estudio de potencia».")
+                "final de «Nuevo estudio de potencia».")
         return
     nombres = {u["usuario"]: u["nombre"] for u in almacen.listar_usuarios()}
     buscar = st.text_input("Buscar por titular, CUPS o usuario").strip().lower()
@@ -895,9 +895,9 @@ def pagina_estudios_guardados():
                           datos.get("tipo") == MULTIPUNTO),
                           mime="application/pdf", type="primary", disabled=not estudio["pdf"])
     if b2.button("Cargar en el formulario",
-                 help="Abre «Estudio de potencia» con este estudio para cambiar potencias o "
+                 help="Abre «Nuevo estudio de potencia» con este estudio para cambiar potencias o "
                       "propuestas. Al guardar se crea uno nuevo."):
         cargar_en_formulario(estudio)
         if PAGINA_FORMULARIO is not None:
             st.switch_page(PAGINA_FORMULARIO)
-        st.success("Cargado: ve a «Estudio de potencia».")
+        st.success("Cargado: ve a «Nuevo estudio de potencia».")

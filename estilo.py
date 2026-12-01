@@ -30,7 +30,8 @@ COLOR_VEREDICTO = {"CORRECTO": VERDE, "FACTURADO DE MÁS": GRANATE,
                    "FACTURADO DE MENOS": AMBAR}
 
 MODULOS_MENU = {"Mi espacio": "miespacio", "Seguimiento y Control": "seguimiento", "Revisión de SSAA": "ssaa",
-                "API de Gemweb": "gemweb", "Estudios": "ofertas",
+                "API de Gemweb": "gemweb", "Estudios de electricidad y gas": "ofertas",
+                "Estudios de potencia": "potencia", "Estudios de reactiva": "reactiva",
                 "Supervisión": "supervision", "Administración": "admin"}
 LINEA_MENU = "#D9B8B8"        # granate muy claro: linea bajo cada modulo del menu
 
@@ -60,6 +61,8 @@ ICONOS_MODULO = {
     "ofertas": _icono("<path d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'/>"
                       "<path d='M14 3v5h5M9 13h6M9 17h6'/>"),
     "potencia": _icono("<path d='M13 2L4 14h7l-1 8 9-12h-7z'/>"),
+    "reactiva": _icono("<path d='M2 12c2.5-6 5-6 7.5 0s5 6 7.5 0 3.5-3 5-3'/>"
+                       "<path d='M2 20h20'/>"),
     "supervision": _icono("<path d='M3 3v18h18'/><path d='M8 17v-5M12 17V8M16 17v-8M20 17v-3'/>"),
     "admin": _icono("<path d='M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z'/>"
                     "<path d='M9 12l2 2 4-4'/>"),
@@ -159,6 +162,7 @@ h3, .stMarkdown h3 {
 [data-gp-modulo="gemweb"]::before { background-image: url("%(ico_gemweb)s"); }
 [data-gp-modulo="ofertas"]::before { background-image: url("%(ico_ofertas)s"); }
 [data-gp-modulo="potencia"]::before { background-image: url("%(ico_potencia)s"); }
+[data-gp-modulo="reactiva"]::before { background-image: url("%(ico_reactiva)s"); }
 [data-gp-modulo="supervision"]::before { background-image: url("%(ico_supervision)s"); }
 [data-gp-modulo="admin"]::before { background-image: url("%(ico_admin)s"); }
 /* flecha para recoger o desplegar los submodulos (traducir() pone data-gp-plegado y oculta
@@ -218,10 +222,11 @@ GRUPOS_MENU = [
      "seguimiento-bajas"],
     # Enviar Informes Sgto.
     ["seguimiento-incidencias", "seguimiento-envios", "seguimiento-contactos-envio"],
-    # Estudios: Nueva solicitud, Nuevo análisis y Estudio de potencia (Estudio de reactiva,
-    # Gestores comerciales y Parámetros utilizados, al mismo nivel que ellas)
+    # Estudios de electricidad y gas: cuelgan de «Nueva solicitud de oferta» y de «Nuevo
+    # análisis» (Gestores comerciales y Parámetros utilizados, al mismo nivel que ellas)
     ["solicitudes-guardadas"],
     ["analisis-guardados", "catalogo-ofertas"],
+    # Estudios de potencia: cuelga de «Nuevo estudio de potencia»
     ["estudios-potencia-guardados"]]
 
 

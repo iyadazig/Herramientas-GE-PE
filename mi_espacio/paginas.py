@@ -128,7 +128,7 @@ def acciones_cups(cups: list, id_solicitud=None, clave: str = "acc"):
     c1, c2, c3 = st.columns(3)
     texto = "\n".join(cups)
     if c1.button("Crear solicitud", key=clave + "_sol", disabled=not cups, type="primary",
-                 help="Abre «Nueva solicitud» con estos CUPS ya pegados."):
+                 help="Abre «Nueva solicitud de oferta» con estos CUPS ya pegados."):
         from ofertas import paginas as op
         op._limpiar_formulario()
         ss["gw_cups_texto"] = texto
@@ -150,7 +150,7 @@ def acciones_cups(cups: list, id_solicitud=None, clave: str = "acc"):
         ss["ao_sol"] = int(id_solicitud)
         _abrir("analisis-ofertas")
     if c3.button("Estudio de potencia", key=clave + "_pot", disabled=not cups,
-                 help="Abre «Estudio de potencia» con estos CUPS ya pegados."):
+                 help="Abre «Nuevo estudio de potencia» con estos CUPS ya pegados."):
         ss["pot_cups_texto"] = texto
         _abrir("estudio-potencia")
 

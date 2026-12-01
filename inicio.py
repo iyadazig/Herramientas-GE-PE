@@ -72,10 +72,12 @@ def _estrella(contenedor, ruta):
 SUB_SSAA = "Comprobación del concepto de SSAA con los datos publicados por REE (ESIOS)"
 SUB_GEMWEB = "Consultas a la API de Gemweb"
 MI_ESPACIO = "Mi espacio"
-SEGUIMIENTO, SSAA, GEMWEB, ESTUDIOS, SUPERVISION, ADMIN = (
-    "Seguimiento y Control", "Revisión de SSAA", "API de Gemweb", "Estudios",
-    "Supervisión", "Administración")
-# modulos de la actividad (supervision) de las paginas de «Estudios»
+SEGUIMIENTO, SSAA, GEMWEB, SUPERVISION, ADMIN = (
+    "Seguimiento y Control", "Revisión de SSAA", "API de Gemweb", "Supervisión", "Administración")
+# modulos del menu de los estudios
+ESTUDIOS, ESTUDIOS_POTENCIA, ESTUDIOS_REACTIVA = (
+    "Estudios de electricidad y gas", "Estudios de potencia", "Estudios de reactiva")
+# modulos de la actividad (supervision) de esas paginas
 SOLICITUD, ANALISIS, POTENCIA, REACTIVA = (
     "Solicitud de ofertas", "Análisis de ofertas", "Estudio de potencia", "Estudio de reactiva")
 SUB_ANALISIS = "Valoración de las ofertas recibidas frente al contrato actual"
@@ -144,13 +146,13 @@ menu = {
             (gw.pagina_simulacion_contrato, "Simulación de contrato",
              "gemweb-simulacion-contrato")), key=lambda p: p[1] in gw.AVISOS_GEMWEB)
     ],
-    # Estudios: el producto (electricidad o gas) se elige dentro de cada pagina, no en el menu.
-    # Las sangradas cuelgan de la anterior sin sangria (estilo.GRUPOS_MENU)
+    # Estudios de electricidad y gas: el producto se elige dentro de cada pagina, no en el
+    # menu. Las sangradas cuelgan de la anterior sin sangria (estilo.GRUPOS_MENU)
     ESTUDIOS: [
-        _pagina(ofertas.pagina_solicitud_ofertas, "Nueva solicitud",
+        _pagina(ofertas.pagina_solicitud_ofertas, "Nueva solicitud de oferta",
                 "Excel de solicitud de ofertas con los datos de Gemweb", "solicitud-ofertas",
                 SOLICITUD),
-        _pagina(ofertas.pagina_solicitudes_guardadas, "Solicitudes guardadas",
+        _pagina(ofertas.pagina_solicitudes_guardadas, "Solicitudes de ofertas guardadas",
                 "Solicitudes de ofertas guardadas por el equipo y su seguimiento",
                 "solicitudes-guardadas", SOLICITUD),
         _pagina(analisis.pagina_nuevo_analisis, "Nuevo análisis", SUB_ANALISIS,
@@ -160,14 +162,6 @@ menu = {
         _pagina(analisis.pagina_catalogo, "Catálogo de ofertas",
                 "Ofertas de catálogo del equipo: búscalas, revísalas y cárgalas en un análisis",
                 "catalogo-ofertas", ANALISIS),
-        _pagina(potencia.pagina_nuevo_estudio, "Estudio de potencia",
-                "Optimización de la potencia contratada (6.1TD y 3.0TD) con la curva de carga",
-                "estudio-potencia", POTENCIA),
-        _pagina(potencia.pagina_estudios_guardados, "Estudios de potencia guardados",
-                "Estudios de potencia guardados por el equipo", "estudios-potencia-guardados",
-                POTENCIA),
-        _pagina(reactiva.pagina_estudio_reactiva, "Estudio de reactiva",
-                "Estudio de la energía reactiva y su penalización", "reactiva", REACTIVA),
         _pagina(analisis.pagina_gestores, "Gestores comerciales",
                 "Nombres y emails de los gestores de las comercializadoras",
                 "gestores-comerciales", ANALISIS),
@@ -175,8 +169,20 @@ menu = {
                 "Términos regulados, mercado y apuntamientos con su fuente y fecha",
                 "parametros-utilizados", ANALISIS),
     ],
+    ESTUDIOS_POTENCIA: [
+        _pagina(potencia.pagina_nuevo_estudio, "Nuevo estudio de potencia",
+                "Optimización de la potencia contratada (6.1TD y 3.0TD) con la curva de carga",
+                "estudio-potencia", POTENCIA),
+        _pagina(potencia.pagina_estudios_guardados, "Estudios de potencia guardados",
+                "Estudios de potencia guardados por el equipo", "estudios-potencia-guardados",
+                POTENCIA),
+    ],
+    ESTUDIOS_REACTIVA: [
+        _pagina(reactiva.pagina_estudio_reactiva, "Estudio de reactiva",
+                "Estudio de la energía reactiva y su penalización", "reactiva", REACTIVA),
+    ],
 }
-_estudios = {p.url_path: p for p in menu[ESTUDIOS]}
+_estudios = {p.url_path: p for m in (ESTUDIOS, ESTUDIOS_POTENCIA) for p in menu[m]}
 ofertas.PAGINA_FORMULARIO = _estudios["solicitud-ofertas"]   # para «Cargar en el formulario»
 analisis.PAGINA_FORMULARIO = _estudios["analisis-ofertas"]   # para «Cargar en Nuevo análisis»
 potencia.PAGINA_FORMULARIO = _estudios["estudio-potencia"]

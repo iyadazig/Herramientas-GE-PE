@@ -622,7 +622,7 @@ def _origen():
         sols = [s for s in almacen.listar_solicitudes() if producto_solicitud(s) == producto]
         if not sols:
             st.info(f"No hay solicitudes de {PRODUCTOS[producto].lower()} guardadas. Crea una "
-                    "en «Nueva solicitud» (con los datos de Gemweb) o usa la plantilla de "
+                    "en «Nueva solicitud de oferta» (con los datos de Gemweb) o usa la plantilla de "
                     "suministros.")
             return
         sols = filtrar_solicitudes(sols)
@@ -1109,7 +1109,7 @@ def _gestor(o: mo.Oferta, c2, c3, k: str):
     anterior = st.session_state.get(k + "gestor_prev")
     elegido = _sel(c2, "Gestor de la comercializadora", opciones, o.gestor or "", k + "gestor",
                    format_func=ver, help="Escribe para buscar. Se rellena su email. Los "
-                                         "gestores se gestionan en Estudios → Gestores "
+                                         "gestores se gestionan en Estudios de electricidad y gas → Gestores "
                                          "comerciales.")
     nuevo = elegido == NUEVO_GESTOR
     if nuevo:
@@ -1128,7 +1128,7 @@ def _gestor(o: mo.Oferta, c2, c3, k: str):
         c2.success(aviso, icon=":material/check_circle:")
     if nuevo and c2.button("Guardar gestor", key=k + "gestor_guardar", type="primary",
                            icon=":material/person_add:",
-                           help="Lo da de alta en Estudios → Gestores comerciales con esta "
+                           help="Lo da de alta en Gestores comerciales con esta "
                                 "comercializadora y lo deja elegido en la oferta."):
         if not o.gestor:
             c2.error("Escribe el nombre del gestor.")
@@ -1707,7 +1707,7 @@ def _guardar_catalogo(e: mo.Estudio, o: mo.Oferta, i: int):
 
 # =================================================================== página del catálogo
 def selector_producto(clave: str) -> str:
-    """Electricidad | Gas natural al principio de una página de «Estudios»."""
+    """Electricidad | Gas natural al principio de una página de «Estudios de electricidad y gas»."""
     return st.radio("Producto", list(PRODUCTOS), horizontal=True, key=clave,
                     format_func=PRODUCTOS.get)
 
