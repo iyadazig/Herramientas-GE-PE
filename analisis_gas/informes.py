@@ -39,6 +39,7 @@ from analisis_gas import modelo as mo
 from analisis_gas import motor
 from analisis_gas import parametros
 from analisis_gas import resultados as rs
+from analisis_ofertas import comercializadoras as coms
 from analisis_ofertas import informe_pdf as ip
 
 MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
@@ -121,26 +122,24 @@ def _realizado(tecnico: dict, fecha: dt.date, ancho: float):
 
 
 def nombre_actual(e: mo.EstudioGas) -> str:
-    """«ENDESA» o «ENDESA index.» (columna «Contrato actual» del informe, como electricidad)."""
+    """«ENDESA · Fijo» o «ENDESA · index. MIBGAS» (columna «Contrato actual», como electricidad)."""
     a = e.actual
     if a is None:
         return ""
-    return corto(a.comercializadora) + \
-        ("" if a.modalidad_efectiva() == mo.FIJO else " index.")
+    return coms.nombre_informe(a.comercializadora, a.modalidad_efectiva())
 
 
 def corto(comercializadora: str) -> str:
     """Nombre corto de la comercializadora (lista de analisis_ofertas.comercializadoras)."""
-    from analisis_ofertas.comercializadoras import corto as _corto
-    return _corto(comercializadora)
+    return coms.corto(comercializadora)
 
 
 def nombre_informe(o) -> str:
-    """Nombre de la oferta en el PDF y el Excel: nombre corto de la comercializadora y modalidad
-    («REPSOL · Indexado»); la duración la añade la cabecera. Sin comercializadora: el nombre
-    escrito en la oferta."""
-    base = corto(o.comercializadora) or (o.nombre or "").strip() or "Oferta"
-    return f"{base} · {'Fijo' if o.modalidad_efectiva() == mo.FIJO else 'Indexado'}"
+    """Nombre de la oferta en el PDF, el Excel y la gráfica, como electricidad: nombre corto de
+    la comercializadora · modalidad · duración («REPSOL · index. MIBGAS · 18M»; «· R2» desde la
+    2.ª ronda)."""
+    return coms.nombre_informe(o.comercializadora, o.modalidad_efectiva(), o.duracion_meses,
+                               o.ronda, o.nombre)
 
 
 def filas_informe(res: dict) -> list:
@@ -152,7 +151,8 @@ def filas_informe(res: dict) -> list:
     for f in rs.comparativa(res):
         o = f["objeto"]
         salida.append({
-            "clave": f["n"], "nombre": nombre_informe(o), "comercializadora": o.comercializadora,
+            "clave": f["n"], "nombre": o.nombre, "nombre_informe": nombre_informe(o),
+            "comercializadora": o.comercializadora,
             "tipo": "Fijo" if f["tipo"] == "Fija" else "Indexado", "duracion": f["duracion"],
             "ronda": f["ronda"], "ssaa": o.resumen_peajes(), "cierres": "",
             "anio1": f["anio1"], "anio1_eur_mwh": f["eur_mwh"],
@@ -555,8 +555,7 @@ def excel(e: mo.EstudioGas, res: dict, ref: str = "", tecnico: dict = None,
     usados = {w.title.lower() for w in wb.worksheets} | {"coste mensual", "parámetros"}
     for f, r in zip(filas, res["ofertas"]):
         o = f["objeto"]
-        ws = _hoja(wb, _nombre_hoja(f"{nombre_informe(o).replace(' · ', ' ')} {o.duracion_meses}m",
-                                    usados),
+        ws = _hoja(wb, _nombre_hoja(nombre_informe(o).replace(" · ", " "), usados),
                    nombre_de[f["n"]], e, ref)
         cab = ["Suministro", "Ofertado", "Consumo (kWh)"] + [t for _, t in rs.CONCEPTOS] + \
             ["Total año 1 (€)", "€/MWh"]

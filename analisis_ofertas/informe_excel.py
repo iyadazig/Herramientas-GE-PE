@@ -40,7 +40,8 @@ import config
 import datos_regulados as dr
 from analisis_ofertas import calculo, resultados
 from analisis_ofertas import modelo as mo
-from analisis_ofertas.informe_pdf import cabecera_oferta, nombre_corto, texto_mejora
+from analisis_ofertas.comercializadoras import nombre_informe
+from analisis_ofertas.informe_pdf import cabecera_oferta, texto_mejora
 
 LOGO = config.RECURSOS / "assets" / "logo_geype.png"
 MARCA_GRAFICA = config.RECURSOS / "assets" / "marca_agua_grafica.png"
@@ -453,7 +454,8 @@ class HojaOferta:
         self.e, self.o, self.r, self.par, self.info = e, o, r, par, info
         D = r.n_meses
         self.D = D
-        _titulo(ws, 1, ("CONTRATO ACTUAL: " if es_actual else "OFERTA: ") + o.nombre, 1, 22)
+        _titulo(ws, 1, ("CONTRATO ACTUAL: " if es_actual else "OFERTA: ") + nombre_informe(
+            o.comercializadora, o.modalidad, None if es_actual else D, nombre=o.nombre), 1, 22)
         _put(ws, "A2", " · ".join(x for x in (o.comercializadora, o.producto, o.modalidad,
                                                f"{D} meses" + (" (proyectado al horizonte del "
                                                                "estudio)" if es_actual else ""))
@@ -946,7 +948,7 @@ def _resumen(wb, e, res, hojas, actual_h, ref, ronda=None, mejora=None):
     ws.row_dimensions[5].height = 26
     ws.merge_cells(f"B7:{MC}7")
     _put(ws, "B7", (e.cliente or "").upper(), b=True, size=13, al="center")
-    act_nombre = nombre_corto(actual_h.o.comercializadora) + ("" if actual_h.o.modalidad == mo.FIJO else " index.")
+    act_nombre = nombre_informe(actual_h.o.comercializadora, actual_h.o.modalidad)
     act_y1 = actual_h.res_fila["Coste año 1 (€/año)"]
     act_mwh = f"={actual_h.res_fila['Coste unitario año 1 (€/MWh)']}"
     fila = 9
@@ -1207,7 +1209,9 @@ def excel(e: mo.Estudio, res: dict, ref: str = "", tecnico: dict = None, ronda: 
         actual_h = HojaOferta(wb, _nombre_hoja("Contrato actual", usados), e, actual.oferta, actual,
                               par, info, ctx, es_actual=True)
     for r in res["ofertas"]:
-        h = HojaOferta(wb, _nombre_hoja(r.oferta.nombre, usados), e, r.oferta, r, par, info, ctx)
+        h = HojaOferta(wb, _nombre_hoja(nombre_informe(
+            r.oferta.comercializadora, r.oferta.modalidad, r.n_meses,
+            nombre=r.oferta.nombre).replace(" · ", " "), usados), e, r.oferta, r, par, info, ctx)
         if actual_h:
             h.comparar_con_actual(actual_h)
         hojas[resultados.clave(r.oferta)] = h          # no por nombre: puede repetirse

@@ -246,10 +246,7 @@ pago. La factura y la curva no salen del PC.
     («Nombre · N meses» y entre paréntesis cómo van los peajes y si hay coberturas). Excel de
     resultados en valores (Resumen, Suministros, Contrato actual con su ficha, Precios ofertas,
     Coste por suministro, una hoja por oferta con su nombre, Coste mensual con gráfica y
-    Parámetros). En el PDF, el Excel y la gráfica cada oferta se nombra con el **nombre corto
-    de la comercializadora + modalidad (Fijo/Indexado) + duración** (`informes.nombre_informe`;
-    nombres cortos en `analisis_ofertas.comercializadoras.CORTOS`, revisables); «Nombre de la
-    oferta» (lo primero de la ficha, como electricidad) es solo para la app. `correo.py`:
+    Parámetros). Nombres de las ofertas: ver «Nombres de las ofertas» más abajo. `correo.py`:
     borrador del correo como el de electricidad (contrato actual, resultados por Fijo/Indexado
     y 12 / más de 12 meses, conclusiones, recomendación y notas). La fórmula de la ficha
     (`ayudas.formula_latex`) usa símbolos cortos (E, TV, O, Q, TF…) explicados en la leyenda.
@@ -270,6 +267,12 @@ pago. La factura y la curva no salen del PC.
   - Mismas tablas que electricidad con la columna `producto` (`analisis_ofertas`,
     `catalogo_ofertas`; lo antiguo es «electricidad»; no cambia al actualizar). Las páginas de
     electricidad solo listan y cargan lo de electricidad.
+- **Nombres de las ofertas (electricidad y gas):** en la app (selector de ofertas, ficha) sale
+  el «Nombre de la oferta» que escribe cada uno; en el PDF, el Excel (hojas incluidas) y la
+  gráfica de coste mensual, `comercializadoras.nombre_informe`: nombre corto de la
+  comercializadora (`CORTOS`, revisables; uno que no esté, entero si tiene hasta 18 letras) ·
+  modalidad (Fijo, index. PP, index. PT, index. MIBGAS) · duración («ENDESA · index. PP · 24M»;
+  «· R2» desde la 2.ª ronda). El contrato actual, sin duración («ENDESA · Fijo»).
 - **Datos regulados** (`datos_regulados.py` + `regulados/regulados.json`): peajes y cargos de las
   8 tarifas (2.0TD, 3.0TD, 3.0TDVE, 6.1TD, 6.1TDVE, 6.2-6.4TD), pagos por capacidad, pérdidas
   por tarifa (y por sistema si se quieren otras), SRAD, IEE y mínimos, impuesto municipal, FNEE,

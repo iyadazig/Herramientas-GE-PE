@@ -173,10 +173,16 @@ class ModeloYResultados(unittest.TestCase):
         self.assertEqual(coms.corto("Comercializadora Nueva, SL"), "COMERCIALIZADORA")
         o = copy.deepcopy(self.e.ofertas[1])
         o.comercializadora = "NATURGY IBERIA, S.A."
-        self.assertEqual(inf.nombre_informe(o), "NATURGY · Indexado")
+        self.assertEqual(inf.nombre_informe(o), "NATURGY · index. MIBGAS · 18M")
+        o.ronda = 2
+        self.assertEqual(inf.nombre_informe(o), "NATURGY · index. MIBGAS · 18M · R2")
+        self.assertEqual(coms.nombre_informe("ENDESA ENERGÍA, S.A.U.", "Indexado Pass-Pool", 24),
+                         "ENDESA · index. PP · 24M")
+        self.assertEqual(coms.nombre_informe("AXPO IBERIA S.L.", "Indexado Pass-Through", 12),
+                         "AXPO · index. PT · 12M")
         f = next(x for x in inf.filas_informe(self.res) if x["clave"] == next(
             r["n"] for r in self.res["ofertas"] if r["objeto"] is self.e.ofertas[1]))
-        self.assertRegex(inf.cabecera(f), r"^[A-Z]+ · Indexado · 18 meses \(")
+        self.assertRegex(inf.cabecera(f), r"^[A-Z]+ · index\. MIBGAS · 18M \(")
 
     def test_correo(self):
         from analisis_gas import correo

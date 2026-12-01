@@ -195,8 +195,7 @@ class Informes(unittest.TestCase):
                                                          "Coste mensual", "Parámetros")]
         self.assertEqual(len(nombres), 3)
         o = r["objeto"]                         # comercializadora (corto), modalidad y duración
-        self.assertEqual(nombres[0], f"{informes.nombre_informe(o).replace(' · ', ' ')} "
-                                     f"{o.duracion_meses}m")
+        self.assertEqual(nombres[0], informes.nombre_informe(o).replace(" · ", " "))
         # en cada hoja de oferta, la suma de los suministros es el coste del año 1
         ws = wb[nombres[0]]
         total_col = [c.value for c in ws[4]].index("Total año 1 (€)") + 1

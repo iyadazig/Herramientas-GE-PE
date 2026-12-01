@@ -158,3 +158,22 @@ def corto(nombre: str) -> str:
         return nombre
     base = nombre.split(" ")[0].replace(",", "").upper() if nombre else ""
     return "TOTAL" if base == "TOTALENERGIES" else base
+
+
+# Modalidad abreviada en el nombre de las ofertas de los informes.
+MODALIDAD_CORTA = {"Fijo": "Fijo", "Indexado Pass-Pool": "index. PP",
+                   "Indexado Pass-Through": "index. PT", "Indexado MIBGAS": "index. MIBGAS"}
+
+
+def nombre_informe(comercializadora: str, modalidad: str, meses=None, ronda=1,
+                   nombre: str = "") -> str:
+    """Nombre de una oferta en el PDF, el Excel y la gráfica (electricidad y gas): nombre corto
+    de la comercializadora · modalidad (Fijo, index. PP, index. PT, index. MIBGAS) · duración
+    («ENDESA · index. PP · 24M»). Sin meses (contrato actual), sin duración. Desde la 2.ª
+    ronda, «· R2». Sin comercializadora, el nombre escrito en la oferta."""
+    partes = [corto(comercializadora) or (nombre or "").strip() or "Oferta",
+              MODALIDAD_CORTA.get(modalidad, modalidad or "")]
+    if meses:
+        partes.append(f"{int(meses)}M")
+    texto = " · ".join(p for p in partes if p)
+    return texto + (f" · R{int(ronda)}" if ronda and int(ronda) > 1 else "")

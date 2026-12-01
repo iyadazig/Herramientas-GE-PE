@@ -131,7 +131,7 @@ def coste_mensual(e: mo.EstudioGas, elegidas: list = None, nombre=None) -> dict:
             if s.nombre in o.puntos_excluidos or pr is None or not pr.definido():
                 return s.contrato_actual, False
             return pr, True
-        series.append({"nombre": f"{nombre(o) if nombre else o.nombre} · {o.duracion_meses} M",
+        series.append({"nombre": nombre(o) if nombre else f"{o.nombre} · {o.duracion_meses} M",
                        "actual": False,
                        "valores": serie(precio_de, o.fecha_inicio or ini,
                                         int(o.duracion_meses or 12), o.cobertura)})

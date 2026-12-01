@@ -229,7 +229,7 @@ class Excel(unittest.TestCase):
         self.assertEqual(len(self.wb.sheetnames), 4 + len(self.e.ofertas))
 
     def test_formulas_vivas(self):
-        ws = self.wb["Index PP 0"]
+        ws = self.wb["AXPO IBERIA index. PP 24M"]   # la oferta «Index PP 0»
         self.assertTrue(str(ws["H8"].value).startswith("="))           # coste total del contrato
         formulas = [c.value for row in ws.iter_rows() for c in row
                     if isinstance(c.value, str) and c.value.startswith("=")]
@@ -238,11 +238,11 @@ class Excel(unittest.TestCase):
         self.assertTrue(any("'Info suministro'!" in f for f in formulas))
         rs = self.wb["Resumen"]
         enlaces = [c.value for row in rs.iter_rows() for c in row
-                   if isinstance(c.value, str) and "'Index PP 0'!" in c.value]
+                   if isinstance(c.value, str) and "'AXPO IBERIA index. PP 24M'!" in c.value]
         self.assertTrue(enlaces)
 
     def test_total_por_tarifa_en_multipunto(self):
-        ws = self.wb["Fijo 0"]
+        ws = self.wb["TOTALENERGIES 0 Fijo 12M"]      # la oferta «Fijo 0»
         textos = [c.value for row in ws.iter_rows() for c in row if isinstance(c.value, str)]
         self.assertTrue(any(t.startswith("TOTAL DE LA CARTERA") for t in textos))
         self.assertTrue(any(t.startswith("TOTAL TARIFA 6.1TD") for t in textos))
@@ -293,12 +293,14 @@ class GraficaCosteMensual(unittest.TestCase):
         self.assertAlmostEqual(sum(v for v in corta["valores"] if v), self.graf[0].total, 2)
         self.assertTrue(all(v is not None for v in d["series"][0]["valores"]))
 
-    def test_nombre_sin_repetir_la_duracion(self):
+    def test_nombre_como_el_informe(self):
+        """Comercializadora corta · modalidad · duración; el «Nombre de la oferta» no sale."""
         r = self.res["ofertas"][0]
         r.oferta.nombre = "Endesa PF 12 m"
-        self.assertEqual(self.R.nombre_serie(r), "Endesa PF 12 m")
-        r.oferta.nombre = "Endesa PF"
-        self.assertEqual(self.R.nombre_serie(r), "Endesa PF · 12 M")
+        r.oferta.comercializadora = "ENDESA ENERGÍA, S.A.U."
+        self.assertEqual(self.R.nombre_serie(r), "ENDESA · Fijo · 12M")
+        r.oferta.modalidad = mo.PASS_THROUGH
+        self.assertEqual(self.R.nombre_serie(r), "ENDESA · index. PT · 12M")
 
     def test_pdf_con_y_sin_grafica(self):
         sin = _paginas(informes.pdf(self.e, self.res))
@@ -311,7 +313,7 @@ class GraficaCosteMensual(unittest.TestCase):
         self.assertEqual(orden, sorted(orden))
         g = textos[orden[1]]
         self.assertIn("Contrato actual", g)
-        self.assertIn("Fijo 0", g)
+        self.assertIn("TOTALENERGIES 0 · Fijo · 12M", g)
         self.assertEqual(_invade_papel(b), [])
 
     def test_excel_hoja_grafica_enlazada(self):
@@ -324,7 +326,7 @@ class GraficaCosteMensual(unittest.TestCase):
         cab = next(r for r in range(1, 60) if ws.cell(r, 1).value == "Mes")
         self.assertEqual([ws.cell(cab, c).value for c in (2, 3)], ["Contrato actual",
                                                                    self.R.nombre_serie(self.graf[0])])
-        self.assertTrue(str(ws.cell(cab + 1, 3).value).startswith("='Fijo 0'!"))
+        self.assertTrue(str(ws.cell(cab + 1, 3).value).startswith("='TOTALENERGIES 0 Fijo 12M'!"))
         self.assertIsNone(ws.cell(cab + 13, 3).value)        # la de 12 meses acaba
         sin = openpyxl.load_workbook(io.BytesIO(informes.excel(self.e, self.res, "REF")))
         self.assertNotIn("Gráfica", sin.sheetnames)

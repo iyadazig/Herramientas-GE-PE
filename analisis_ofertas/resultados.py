@@ -18,6 +18,7 @@ Sin Streamlit.
 
 import statistics
 
+from analisis_ofertas import comercializadoras as coms
 from analisis_ofertas import calculo
 from analisis_ofertas import modelo as mo
 
@@ -60,6 +61,8 @@ def comparativa(res: dict) -> list:
             # clave: identifica la oferta aunque dos se llamen igual (no usar el nombre)
             "clave": clave(o),
             "nombre": o.nombre, "comercializadora": o.comercializadora, "producto": o.producto,
+            "nombre_informe": coms.nombre_informe(o.comercializadora, o.modalidad, r.n_meses,
+                                                  nombre=o.nombre),
             "gestor": o.gestor, "email_gestor": o.email_gestor, "ronda": o.ronda,
             "modalidad": o.modalidad, "tipo": tipo(o), "ssaa": o.resumen_ssaa(),
             "cierres": _cierres(o), "duracion": r.n_meses, "total": r.total, "mwh": r.mwh,
@@ -249,14 +252,10 @@ def rondas(filas: list) -> list:
 
 
 def nombre_serie(r: calculo.ResultadoOferta) -> str:
-    """Nombre de una oferta en la gráfica: el guardado (o la comercializadora) · duración."""
-    import re
+    """Nombre de una oferta en la gráfica, como en el PDF y el Excel: nombre corto de la
+    comercializadora · modalidad · duración («ENDESA · Fijo · 12M»)."""
     o = r.oferta
-    nombre = (o.nombre or o.comercializadora or "Oferta").strip()
-    # si el nombre ya dice la duración («Endesa PF 12 m», «… 24 meses») no se repite
-    if re.search(rf"\b{r.n_meses}\s*(m|meses)\b", nombre, re.I):
-        return nombre
-    return f"{nombre} · {r.n_meses} M"
+    return coms.nombre_informe(o.comercializadora, o.modalidad, r.n_meses, nombre=o.nombre)
 
 
 def coste_mensual(res: dict, elegidas: list) -> dict:

@@ -86,6 +86,9 @@ def _st(nombre, tam=8, negrita=False, color=colors.black, alin=1, leading=None, 
                           textColor=color, alignment=alin)
 
 
+from analisis_ofertas.comercializadoras import nombre_informe  # noqa: E402
+
+
 def nombre_corto(comercializadora: str, nombre: str = "") -> str:
     """ENDESA, EDP, TOTAL… (primera palabra, sin comas; TOTALENERGIES → TOTAL)."""
     base = (comercializadora or nombre or "").strip().split(" ")[0].replace(",", "").upper()
@@ -93,8 +96,10 @@ def nombre_corto(comercializadora: str, nombre: str = "") -> str:
 
 
 def cabecera_oferta(f: dict) -> str:
-    """Nombre con que se ha guardado la oferta · duración + (cómo van los SSAA)."""
-    texto = f"{(f['nombre'] or f['comercializadora'] or '').strip()} · {f['duracion']} meses"
+    """Nombre de la oferta en el informe (comercializadora corta · modalidad · duración) +
+    (cómo van los SSAA)."""
+    texto = f.get("nombre_informe") or \
+        f"{(f['nombre'] or f['comercializadora'] or '').strip()} · {f['duracion']} meses"
     extra = f["ssaa"] + (", cierres" if f.get("cierres") else "")
     return f"{texto}<br/>({extra})"
 
@@ -334,8 +339,8 @@ def _pagina_informe(e, res, ref, n_cols, ancho_of, ancho_util, con_logo=True, su
                     mejora=None) -> list:
     filas = resultados.comparativa(res)
     actual = res.get("actual")
-    act = {"nombre": (nombre_corto(actual.oferta.comercializadora, "") +
-                      ("" if actual.oferta.modalidad == mo.FIJO else " index.")) if actual else "",
+    act = {"nombre": nombre_informe(actual.oferta.comercializadora, actual.oferta.modalidad)
+                      if actual else "",
            **resultados.actual_primer_anio(res)}
     h = _cabecera(e, ancho_util, "RESUMEN DEL ESTUDIO DE OFERTAS DE RENOVACIÓN" + sufijo, ref,
                   con_logo)

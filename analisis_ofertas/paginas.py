@@ -1470,10 +1470,9 @@ def _ofertas(e: mo.Estudio):
     i = st.session_state.get("ao_oferta", 0)
     i = min(i, len(e.ofertas) - 1)
     i = st.radio("Oferta", list(range(len(e.ofertas))), index=i, horizontal=True,
-                 key=f"ao_oferta_sel_{_v()}", format_func=lambda n: (
-                     f"{e.ofertas[n].comercializadora or e.ofertas[n].nombre} "
-                     f"{e.ofertas[n].duracion} m" + (f" · R{e.ofertas[n].ronda}"
-                                                    if e.ofertas[n].ronda > 1 else "")))
+                 key=f"ao_oferta_sel_{_v()}", format_func=lambda n: (   # su «Nombre de la oferta»
+                     (e.ofertas[n].nombre or "").strip() or e.ofertas[n].comercializadora
+                     or f"Oferta {n + 1}"))
     st.session_state.ao_oferta = i
     o = e.ofertas[i]
     if c2.button("Duplicar"):

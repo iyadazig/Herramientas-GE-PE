@@ -30,10 +30,8 @@ def _categoria(f: dict) -> str:
 
 
 def _nombre(f: dict) -> str:
-    """«REPSOL · Fijo · 12 meses» (y la ronda si no es la primera)."""
-    o = f["objeto"]
-    return f"{inf.nombre_informe(o)} · {f['duracion']} meses" + (
-        f" ({f['ronda']}.ª ronda)" if f["ronda"] > 1 else "")
+    """Como en el PDF: «REPSOL · Fijo · 12M» (y «· R2» desde la 2.ª ronda)."""
+    return inf.nombre_informe(f["objeto"])
 
 
 def _modalidad(f: dict) -> str:
