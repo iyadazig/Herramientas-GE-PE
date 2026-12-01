@@ -74,6 +74,17 @@ class Tablas(unittest.TestCase):
         self.assertNotIn("TV", coste)                               # incluido en el precio
         self.assertLess(len(coste), 200)                            # cabe en el recuadro
 
+    def test_escenarios_por_oferta(self):
+        """Con MIBGAS ±50 % cambia el orden del ranking: cada fila sigue siendo la misma oferta."""
+        esc = rs.escenarios(self.e, (-0.5, 0.0, 0.5))
+        self.assertNotEqual([f["n"] for f in esc[0]["filas"]], [f["n"] for f in esc[2]["filas"]])
+        tabla = pg.tabla_escenarios(esc)
+        for (_, fila), base in zip(tabla.iterrows(), esc[1]["filas"]):
+            for x in esc:
+                f = next(f for f in x["filas"] if f["n"] == base["n"])
+                self.assertAlmostEqual(fila[f"MIBGAS {x['variacion'] * 100:+.0f} % (€)"],
+                                       f["anio1"], places=6)
+
     def test_contrato_actual_como_ficha(self):
         e = self.e
         self.assertTrue(e.actual.es_actual)

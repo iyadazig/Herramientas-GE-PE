@@ -703,6 +703,22 @@ def _controles(e: mo.EstudioGas, res: dict):
         st.warning(a)
 
 
+def tabla_escenarios(esc: list) -> pd.DataFrame:
+    """Una fila por oferta con su coste y su variación en cada escenario de MIBGAS. Se junta
+    por el nº de la oferta: al mover MIBGAS puede cambiar el orden del ranking."""
+    base = next((x for x in esc if x["variacion"] == 0), esc[0])
+    por_n = [{f["n"]: f for f in x["filas"]} for x in esc]
+    filas = []
+    for f in base["filas"]:
+        fila = {"Oferta": f["oferta"], "Meses": f["duracion"]}
+        for x, d in zip(esc, por_n):
+            fila[f"MIBGAS {x['variacion'] * 100:+.0f} % (€)"] = d[f["n"]]["anio1"]
+        for x, d in zip(esc, por_n):
+            fila[f"Variación con MIBGAS {x['variacion'] * 100:+.0f} %"] = d[f["n"]]["variacion_pct"]
+        filas.append(fila)
+    return pd.DataFrame(filas)
+
+
 def _ofertas_grafica(res: dict) -> list:
     """Ofertas (OfertaGas) de la gráfica de coste mensual: la de la pantalla, el PDF y el
     Excel (como en electricidad)."""
@@ -767,13 +783,7 @@ def _resultados(e: mo.EstudioGas, res: dict) -> list:
         if st.button("Calcular escenarios", key="ag_esc_btn",
                      help="Coste del primer año de cada oferta con toda la curva de MIBGAS "
                           "subida o bajada ese porcentaje (las fijas no cambian)."):
-            esc = rs.escenarios(e, (-pasos / 100, 0.0, pasos / 100))
-            tabla = pd.DataFrame([{"Oferta": f["oferta"], "Meses": f["duracion"],
-                                   **{f"MIBGAS {x['variacion'] * 100:+.0f} % (€)":
-                                      x["filas"][i]["anio1"] for x in esc},
-                                   **{f"Variación con MIBGAS {x['variacion'] * 100:+.0f} %":
-                                      x["filas"][i]["variacion_pct"] for x in esc}}
-                                  for i, f in enumerate(esc[1]["filas"])])
+            tabla = tabla_escenarios(rs.escenarios(e, (-pasos / 100, 0.0, pasos / 100)))
             estilo.tabla_es(tabla, hide_index=True, use_container_width=True, formatos={
                 c: (0 if "(€)" in c else pct) for c in tabla.columns
                 if c.startswith(("MIBGAS", "Variación"))})
