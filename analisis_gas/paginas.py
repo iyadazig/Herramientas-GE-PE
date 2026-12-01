@@ -379,14 +379,12 @@ def _cabecera(e: mo.EstudioGas):
                 "actualiza (queda quién y cuándo).")
     for a in st.session_state.get("ag_avisos") or []:
         st.warning(a)
-    c1, c2, c3 = st.columns([2, 1, 1])
+    c1, c2 = st.columns([2, 1])
     k = f"ag_cab_{_v()}"
     e.cliente = ap._txt(c1, "Cliente", e.cliente, k + "cli")
     inicio = ap._dia(c2, "Inicio del suministro", e.fecha_inicio, k + "ini", format="DD-MM-YYYY",
                      help="Las ofertas sin fecha propia empiezan este día. Al cambiarlo se "
                           "vuelven a tomar los datos regulados y la curva (misma sesión de OMIP).")
-    e.incluir_alquiler = ap._chk(c3, "Incluir el alquiler de equipos", e.incluir_alquiler,
-                                 k + "alq")
     if inicio and inicio != e.fecha_inicio:
         e.fecha_inicio = inicio
         st.session_state.ag_avisos = sv.preparar(e)

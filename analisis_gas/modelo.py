@@ -253,6 +253,11 @@ def estudio_de_dict(d: dict) -> EstudioGas:
     x["ofertas"] = [oferta_de_dict(o) for o in d.get("ofertas") or []]
     x["actual"] = (oferta_de_dict(d["actual"]) if d.get("actual")
                    else actual_de_suministros(x["suministros"]))   # guardados antes de la ficha
+    if x.get("incluir_alquiler") is False:
+        # ya no hay casilla (como electricidad): sin alquiler = alquiler 0 en cada suministro
+        for s in x["suministros"]:
+            s.alquiler_mes = 0.0
+    x["incluir_alquiler"] = True
     return EstudioGas(**x)
 
 

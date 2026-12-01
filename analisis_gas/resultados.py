@@ -106,20 +106,28 @@ def coste_mensual(e: mo.EstudioGas, elegidas: list = None, nombre=None) -> dict:
     meses = [motor.sumar_meses(ini, k) for k in range(n)]
 
     def serie(precio_de, desde, duracion, cobertura):
+        """Coste de cada mes de la gráfica: la parte del mes que cae en el contrato, partida por
+        sus ventanas de 12 meses (cada una con los precios de su año), como el motor."""
+        fin = motor.sumar_meses(desde, duracion)
         valores = []
         for k, a in enumerate(meses):
             b = motor.sumar_meses(ini, k + 1)
-            if a < desde or a >= motor.sumar_meses(desde, duracion):
+            lo, hi = max(a, desde), min(b, fin)
+            if lo >= hi:
                 valores.append(None)
                 continue
-            anio = (k - ((desde.year - ini.year) * 12 + desde.month - ini.month)) // 12 + 1
             total = 0.0
-            for s in e.suministros:
-                pr, cob = precio_de(s)
-                total += motor.coste_ventana(s, pr, par, curva, a, b, e.incluir_alquiler,
-                                             anio=max(1, anio),
-                                             cobertura=cobertura(max(1, anio)) if cob else (0, 0)
-                                             )["total"]
+            w = 0
+            while motor.sumar_meses(desde, 12 * w) < hi:
+                v0, v1 = motor.sumar_meses(desde, 12 * w), motor.sumar_meses(desde, 12 * (w + 1))
+                x0, x1 = max(lo, v0), min(hi, v1)
+                if x0 < x1:
+                    for s in e.suministros:
+                        pr, cob = precio_de(s)
+                        total += motor.coste_ventana(
+                            s, pr, par, curva, x0, x1, e.incluir_alquiler, anio=w + 1,
+                            cobertura=cobertura(w + 1) if cob else (0, 0))["total"]
+                w += 1
             valores.append(total)
         return valores
 

@@ -11,23 +11,15 @@ INFORMES DEL ANÁLISIS DE OFERTAS DE GAS (sin Streamlit)
         3. Evolución del coste mensual (las ofertas elegidas para la gráfica, sin IVA).
         4. Condiciones de las ofertas (y del contrato actual).
     Las ofertas se nombran como en electricidad: «Nombre · N meses (peajes …)».
-    excel(e, res, ref, tecnico)  Excel de resultados en valores: Resumen, Suministros, Contrato
-                                 actual (ficha y precio de cada suministro), Precios de las
-                                 ofertas, Coste por suministro, una hoja por oferta con su nombre
-                                 (suministro × concepto, año 1, y coste por año de contrato),
-                                 Coste mensual con su gráfica y Parámetros utilizados.
+    excel(...)                   Excel de cálculo con fórmulas vivas, con el formato del de
+                                 electricidad: analisis_gas/informe_excel.py.
 Importes sin IVA. res = modelo.calcular(e).
 """
 
 import datetime as dt
 import io
-import re
 from xml.sax.saxutils import escape
 
-from openpyxl import Workbook
-from openpyxl.drawing.image import Image as XlImage
-from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
-from openpyxl.utils import get_column_letter
 from reportlab.graphics.charts.barcharts import VerticalBarChart
 from reportlab.graphics.shapes import Drawing
 from reportlab.lib import colors
@@ -36,8 +28,6 @@ from reportlab.platypus import (BaseDocTemplate, Frame, PageBreak, PageTemplate,
                                 Spacer, Table, TableStyle)
 
 from analisis_gas import modelo as mo
-from analisis_gas import motor
-from analisis_gas import parametros
 from analisis_gas import resultados as rs
 from analisis_ofertas import comercializadoras as coms
 from analisis_ofertas import informe_pdf as ip
@@ -379,239 +369,9 @@ def pdf(e: mo.EstudioGas, res: dict, ref: str = "", tecnico: dict = None,
 
 
 # =================================================================== Excel
-GRANATE, BEIS = "970000", "F5F0EB"
-_FINA = Side(style="thin", color="BFBFBF")
-BORDE = Border(left=_FINA, right=_FINA, top=_FINA, bottom=_FINA)
-EUR, EUR2, PCT, KWH = "#,##0", "#,##0.00", "0.00%", "#,##0"
-
-
-def _hoja(wb, nombre: str, titulo: str, e: mo.EstudioGas, ref: str):
-    ws = wb.create_sheet(re.sub(r"[\[\]\*\?/\\:]", "-", nombre)[:31])
-    ws["A1"] = titulo
-    ws["A1"].font = Font(name="Arial", bold=True, size=13, color=GRANATE)
-    ws["A2"] = " · ".join(x for x in (e.cliente, f"Ref. {ref}" if ref else "",
-                                       f"Inicio {e.fecha_inicio:%d/%m/%Y}") if x)
-    ws["A2"].font = Font(name="Arial", size=9, color="7F7F7F")
-    return ws
-
-
-def _tabla(ws, fila: int, cabecera: list, filas: list, formatos: dict = None,
-           anchos: dict = None) -> int:
-    """Escribe una tabla con cabecera granate desde `fila`. Devuelve la fila siguiente."""
-    formatos = formatos or {}
-    for j, c in enumerate(cabecera, 1):
-        celda = ws.cell(fila, j, c)
-        celda.font = Font(name="Arial", bold=True, color="FFFFFF", size=9)
-        celda.fill = PatternFill("solid", fgColor=GRANATE)
-        celda.alignment = Alignment(wrap_text=True, vertical="center", horizontal="center")
-        celda.border = BORDE
-    ws.row_dimensions[fila].height = 30
-    for i, f in enumerate(filas, fila + 1):
-        for j, v in enumerate(f, 1):
-            celda = ws.cell(i, j, v)
-            celda.font = Font(name="Arial", size=9)
-            celda.border = BORDE
-            fmt = formatos.get(cabecera[j - 1])
-            if fmt and isinstance(v, (int, float)):
-                celda.number_format = fmt
-    for j, c in enumerate(cabecera, 1):
-        ancho = (anchos or {}).get(c) or max(12, min(40, len(str(c)) + 2))
-        letra = get_column_letter(j)
-        ws.column_dimensions[letra].width = max(ws.column_dimensions[letra].width or 0, ancho)
-    return fila + len(filas) + 2
-
-
-def _precio_filas(p: motor.Precio, n: int) -> list:
-    if p is None:
-        return [None] * (13 + 2 * (n - 1))
-    anios = []
-    for k in range(2, n + 1):
-        anios += [(list(p.precio_fijo_anios or []) + [None] * k)[k - 2],
-                  (list(p.spread_anios or []) + [None] * k)[k - 2]]
-    return [p.tipo, p.unidad, p.precio_fijo or None, p.coef_mibgas or None, p.spread or None] \
-        + anios + [p.descuento or None, p.multiplicador, p.modo_tv, p.tv_ofertado or None,
-                   p.otros_var or None, p.tf_modo, p.tf_ofertado or None, p.fee_mes or None,
-                   "Sí" if p.gts_cnmc_aparte else "No"]
-
-
-def _precio_cab(n: int) -> list:
-    anios = []
-    for k in range(2, n + 1):
-        anios += [f"Fijo año {k}", f"Spread año {k}"]
-    return ["Tipo", "Unidad", "Fijo año 1", "Coef. MIBGAS", "Spread año 1"] + anios + [
-        "Descuento", "Multiplicador", "Término variable", "TV ofertado", "Otros variables",
-        "Término fijo", "TF ofertado (€/año)", "Fee (€/mes)", "GTS y CNMC aparte"]
-
-
-def _grafica_excel(ws, n_meses: int, n_series: int) -> None:
-    """Gráfica de líneas del coste mensual (la del PDF) junto a la tabla de la hoja."""
-    from openpyxl.chart import LineChart, Reference
-    if not n_meses or not n_series:
-        return
-    g = LineChart()
-    g.title = "Evolución del coste mensual (€, sin IVA)"
-    g.height, g.width = 9, 22
-    g.y_axis.number_format = "#,##0"
-    datos = Reference(ws, min_col=2, max_col=1 + n_series, min_row=4, max_row=4 + n_meses)
-    g.add_data(datos, titles_from_data=True)
-    g.set_categories(Reference(ws, min_col=1, min_row=5, max_row=4 + n_meses))
-    if g.series:
-        g.series[0].graphicalProperties.line.solidFill = GRANATE      # contrato actual
-        g.series[0].graphicalProperties.line.dashStyle = "dash"
-    ws.add_chart(g, f"{get_column_letter(n_series + 3)}4")
-
-
 def excel(e: mo.EstudioGas, res: dict, ref: str = "", tecnico: dict = None,
           grafica: list = None, ronda: int = None, mejora: dict = None) -> bytes:
-    """grafica: ofertas (OfertaGas) de la gráfica de coste mensual (None: todas). ronda y
-    mejora: como en pdf()."""
-    from analisis_ofertas.informe_excel import _nombre_hoja
-    tecnico = tecnico or {}
-    filas = rs.comparativa(res)
-    nombre_de = {fi["clave"]: cabecera(fi) for fi in filas_informe(res)}   # como electricidad
-    wb = Workbook()
-    wb.remove(wb.active)
-    mo.aplicar_actual(e)
-
-    # ---- Resumen
-    ws = _hoja(wb, "Resumen", "Estudio de ofertas de renovación · Gas natural"
-               + (f" · {ronda}ª ronda" if ronda else ""), e, ref)
-    ws["A3"] = (f"Realizado por {tecnico.get('nombre') or '-'}"
-                + (f" ({tecnico['email']})" if tecnico.get("email") else "")
-                + f" el {(e.fecha or dt.date.today()):%d/%m/%Y}. Importes sin IVA.")
-    ws["A3"].font = Font(name="Arial", size=9)
-    act = res["actual"]
-    sig = _tabla(ws, 5, ["Contrato actual", "Coste año 1 (€)", "€/MWh", "Consumo (kWh)"],
-                 [[" · ".join(x for x in ("Contrato actual", nombre_actual(e)) if x),
-                   act["total"], act["eur_mwh"], res["consumo_total"]]],
-                 {"Coste año 1 (€)": EUR, "€/MWh": EUR2, "Consumo (kWh)": KWH},
-                 {"Contrato actual": 34})
-    cab = ["Oferta", "Tipo", "Ronda", "Meses", "Inicio", "Suministros ofertados", "Año 1 (€)",
-           "€/MWh", "Actual año 1 (€)", "Variación (€)", "Variación (%)", "Ranking año 1",
-           "Media anual del periodo (€)", "Actual en el periodo (€/año)",
-           "Diferencia periodo (%)", "Ranking periodo"]
-    datos = [[nombre_de[f["n"]], f["tipo"], f["ronda"], f["duracion"], f["inicio"],
-              f["puntos_ofertados"], f["anio1"], f["eur_mwh"], f["actual_anio1"], f["variacion"],
-              f["variacion_pct"], f["ranking_anio1"], f["media_periodo"], f["actual_periodo"],
-              f["diferencia_periodo_pct"], f["ranking_periodo"]] for f in filas]
-    if mejora is not None:                       # como la fila del PDF
-        cab = cab + ["Mejora frente a la ronda anterior (año 1)"]
-        datos = [d + [ip.texto_mejora(mejora.get(f["n"]))] for d, f in zip(datos, filas)]
-    sig = _tabla(ws, sig, cab, datos, {
-        "Año 1 (€)": EUR, "€/MWh": EUR2, "Actual año 1 (€)": EUR, "Variación (€)": EUR,
-        "Variación (%)": PCT, "Media anual del periodo (€)": EUR,
-        "Actual en el periodo (€/año)": EUR, "Diferencia periodo (%)": PCT}, {"Oferta": 46})
-    for celda in ws["E"]:
-        if isinstance(celda.value, dt.date):
-            celda.number_format = "DD/MM/YYYY"
-    mejores = rs.mejores(filas)
-    _tabla(ws, sig, ["Mejor oferta", "Oferta", "Variación año 1 (%)"],
-           [[t, nombre_de[m["n"]] if m else "-", m["variacion_pct"] if m else None]
-            for t, m in mejores.items()], {"Variación año 1 (%)": PCT})
-    if ip.LOGO.exists():
-        logo = XlImage(str(ip.LOGO))
-        logo.width, logo.height = 128, 64
-        ws.add_image(logo, "N1")
-
-    # ---- Suministros
-    ws = _hoja(wb, "Suministros", "Suministros y consumo (kWh)", e, ref)
-    cab = ["Suministro", "CUPS", "Tarifa", "Telemedida", "Qd (kWh/día)", "Impuesto (IEH)",
-           "% con ese tipo", "Alquiler (€/mes)"] + [m.capitalize() for m in MESES] + ["Total"]
-    _tabla(ws, 4, cab, [[s.nombre, s.cups, s.tarifa, "Sí" if s.telemedida else "No",
-                         s.qd or None, s.uso_ieh,
-                         None if s.pct_ieh is None else s.pct_ieh, s.alquiler_mes or None]
-                        + s.perfil() + [sum(s.perfil())] for s in e.suministros],
-           {**{m.capitalize(): KWH for m in MESES}, "Total": KWH, "% con ese tipo": PCT,
-            "Qd (kWh/día)": KWH, "Alquiler (€/mes)": EUR2}, {"Suministro": 26, "CUPS": 24})
-
-    del_informe = [r["objeto"] for r in res["ofertas"]]            # las elegidas
-    n = max([1] + [motor.n_ventanas(int(o.duracion_meses or 12)) for o in del_informe])
-    # ---- Contrato actual (la ficha, como una oferta, y el precio de cada suministro)
-    ws = _hoja(wb, "Contrato actual", "Contrato actual", e, ref)
-    a = e.actual or mo.contrato_actual_nuevo()
-    comun = a.comun()
-    sig = _tabla(ws, 4, ["Comercializadora", "Producto", "Modalidad", "Unidad", "Descuento",
-                         "Multiplicador", "Término variable", "Término fijo", "GTS y CNMC aparte"],
-                 [[a.comercializadora, a.producto, a.modalidad_efectiva(), comun["unidad"],
-                   comun["descuento"] or None, comun["multiplicador"], comun["tv_modo"],
-                   comun["tf_modo"], "Sí" if comun["gts_cnmc_aparte"] else "No"]],
-                 anchos={"Comercializadora": 30})
-    _tabla(ws, sig, ["Suministro", "Tarifa"] + _precio_cab(n),
-           [[s.nombre, s.tarifa] + _precio_filas(s.contrato_actual, n) for s in e.suministros],
-           anchos={"Suministro": 26})
-
-    # ---- Precios de las ofertas
-    ws = _hoja(wb, "Precios ofertas", "Precios de las ofertas (por tarifa y por suministro)",
-               e, ref)
-    datos = []
-    for o in del_informe:
-        indice = o.indice if o.modalidad_efectiva() == mo.INDEXADO else ""
-        for t, p in sorted(o.precios.items()):
-            datos.append([o.nombre, o.comercializadora, o.duracion_meses, o.ronda, indice,
-                          f"Tarifa {t}"] + _precio_filas(p, n))
-        for s_, p in sorted(o.precios_punto.items()):
-            datos.append([o.nombre, o.comercializadora, o.duracion_meses, o.ronda, indice, s_]
-                         + _precio_filas(p, n))
-    _tabla(ws, 4, ["Oferta", "Comercializadora", "Meses", "Ronda", "Índice", "Para"]
-           + _precio_cab(n), datos, anchos={"Oferta": 30, "Comercializadora": 24, "Para": 22})
-
-    # ---- Coste por suministro (año 1)
-    ws = _hoja(wb, "Coste por suministro", "Coste del primer año por suministro (€)", e, ref)
-    cab = ["Suministro", "Consumo (kWh)", "Contrato actual (€)"] + [nombre_de[f["n"]] for f in filas]
-    _tabla(ws, 4, cab, [[c["suministro"], c["consumo"], c["actual"]]
-                        + [c["ofertas"][f["n"]]["total"] for f in filas]
-                        for c in rs.coste_suministros(res)],
-           {c: EUR for c in cab[1:]}, {"Suministro": 26})
-
-    # ---- una hoja por oferta, con su nombre (como electricidad)
-    usados = {w.title.lower() for w in wb.worksheets} | {"coste mensual", "parámetros"}
-    for f, r in zip(filas, res["ofertas"]):
-        o = f["objeto"]
-        ws = _hoja(wb, _nombre_hoja(nombre_informe(o).replace(" · ", " "), usados),
-                   nombre_de[f["n"]], e, ref)
-        cab = ["Suministro", "Ofertado", "Consumo (kWh)"] + [t for _, t in rs.CONCEPTOS] + \
-            ["Total año 1 (€)", "€/MWh"]
-        datos = []
-        for nombre, p in r["puntos"].items():
-            datos.append([nombre, "Sí" if p["ofertado"] else "No (contrato actual)",
-                          p["consumo"]] + [p[c] for c, _ in rs.CONCEPTOS]
-                         + [p["total"], p["total"] / p["consumo"] * 1000 if p["consumo"] else None])
-        sig = _tabla(ws, 4, cab, datos, {**{t: EUR2 for _, t in rs.CONCEPTOS},
-                                         "Total año 1 (€)": EUR, "Consumo (kWh)": KWH,
-                                         "€/MWh": EUR2}, {"Suministro": 26, "Ofertado": 20})
-        cab = ["Año de contrato", "Meses", "Oferta (€)", "Contrato actual (€)", "Diferencia (€)"]
-        datos = []
-        for y, (v, a) in enumerate(zip(r["costes_periodo"], r["actual_periodo"]), 1):
-            meses = min(12, r["duracion_meses"] - 12 * (y - 1))
-            datos.append([y, meses, v, a, v - a])
-        datos.append(["Total", r["duracion_meses"], r["total_periodo"],
-                      r["actual_total_periodo"], r["total_periodo"] - r["actual_total_periodo"]])
-        _tabla(ws, sig, cab, datos, {c: EUR for c in cab[2:]})
-        ws.cell(sig + len(datos) + 2, 1,
-                f"Gestor: {o.gestor or '-'} {o.email_gestor or ''} · Validez: {o.validez or '-'}"
-                ).font = Font(name="Arial", size=9)
-
-    # ---- Coste mensual
-    ws = _hoja(wb, "Coste mensual", "Coste mensual de la cartera (€, sin IVA)", e, ref)
-    cm = rs.coste_mensual(e, grafica, nombre_informe)
-    cab = ["Mes"] + [s["nombre"] for s in cm["series"]]
-    _tabla(ws, 4, cab, [[f"{MESES[m - 1]}-{a % 100:02d}"] + [s["valores"][i] for s in cm["series"]]
-                        for i, (a, m, _) in enumerate(cm["meses"])],
-           {c: EUR for c in cab[1:]})
-    _grafica_excel(ws, len(cm["meses"]), len(cm["series"]))
-
-    # ---- Parámetros utilizados
-    ws = _hoja(wb, "Parámetros", "Parámetros utilizados (congelados con el análisis)", e, ref)
-    sig = 4
-    for nombre, df in parametros.tablas(e.regulados, e.mercado, e.curva()).items():
-        ws.cell(sig, 1, nombre).font = Font(name="Arial", bold=True, size=10, color=GRANATE)
-        sig = _tabla(ws, sig + 1, list(df.columns),
-                     [[None if v != v else v for v in fila] for fila in df.itertuples(index=False)])
-    for hoja in wb.worksheets:
-        hoja.sheet_view.showGridLines = False
-        hoja.page_setup.orientation = "landscape"
-        hoja.page_setup.fitToWidth = 1
-        hoja.sheet_properties.pageSetUpPr.fitToPage = True
-    salida = io.BytesIO()
-    wb.save(salida)
-    return salida.getvalue()
+    """Excel de cálculo con fórmulas vivas y el formato del de electricidad
+    (analisis_gas.informe_excel)."""
+    from analisis_gas import informe_excel
+    return informe_excel.excel(e, res, ref, tecnico, grafica, ronda, mejora)

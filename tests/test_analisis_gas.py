@@ -111,6 +111,20 @@ class ModeloYResultados(unittest.TestCase):
         self.assertEqual(e2.ofertas[0].gestor, "Ana")
         self.assertEqual(e2.ofertas[1].coberturas[0], (0.5, 32.0))
 
+    def test_sin_alquiler_guardado_antes(self):
+        """Un análisis guardado con «Incluir el alquiler» en No se lee con alquiler 0."""
+        self.e.suministros[0].alquiler_mes = 12.5
+        d = json.loads(json.dumps(mo.estudio_a_dict(self.e)))
+        d["incluir_alquiler"] = False
+        self.assertTrue(any(s["alquiler_mes"] for s in d["suministros"]))
+        e2 = mo.estudio_de_dict(d)
+        self.assertTrue(e2.incluir_alquiler)
+        self.assertEqual({s.alquiler_mes for s in e2.suministros}, {0.0})
+        sin = copy.deepcopy(self.e)
+        sin.incluir_alquiler = False
+        self.assertAlmostEqual(mo.calcular(e2)["actual"]["total"],
+                               mo.calcular(sin)["actual"]["total"], places=6)
+
     def test_ttf_fuera_y_mismo_nombre(self):
         self.assertEqual(len(self.res["ofertas"]), 3)
         objetos = [r["objeto"] for r in self.res["ofertas"]]

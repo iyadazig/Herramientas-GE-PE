@@ -89,11 +89,8 @@ class Tablas(unittest.TestCase):
         self.assertIsNot(sub["mejor_oferta"]["Fija"], quitada)
         self.assertEqual(quitada["ranking_anio1"], 1)                # el original no cambia
         wb = openpyxl.load_workbook(io.BytesIO(informes.excel(self.e, sub, "REF")))
-        ws = wb["Precios ofertas"]
-        filas = [r for r in ws.iter_rows(min_row=5, values_only=True) if r[0]]
-        esperadas = sum(len(r["objeto"].precios) + len(r["objeto"].precios_punto)
-                        for r in sub["ofertas"])
-        self.assertEqual(len(filas), esperadas)                      # sin la quitada
+        hojas = [n for n in wb.sheetnames if str(wb[n]["A1"].value).startswith("OFERTA")]
+        self.assertEqual(len(hojas), len(sub["ofertas"]))           # sin la quitada
         self.assertIn("RESULTADOS", correo.borrador(self.e, sub)["texto"])
 
     def test_ronda_del_informe_y_mejora(self):
@@ -123,9 +120,9 @@ class Tablas(unittest.TestCase):
                                                               mejora=mejora)))
         textos = [c.value for row in wb["Resumen"].iter_rows() for c in row
                   if isinstance(c.value, str)]
-        self.assertIn("Mejora frente a la ronda anterior (año 1)", textos)
+        self.assertIn("Mejora frente a la ronda anterior (primer año)", textos)
         self.assertTrue(any("vs 1ª ronda" in t for t in textos))
-        self.assertTrue(any("2ª ronda" in t for t in textos))
+        self.assertTrue(any("2ª RONDA" in t for t in textos))
 
     def test_escenarios_por_oferta(self):
         """Con MIBGAS ±50 % cambia el orden del ranking: cada fila sigue siendo la misma oferta."""
@@ -248,23 +245,13 @@ class Informes(unittest.TestCase):
                       "Técnico", "(peajes regulados)", "ACTUAL GAS SA"):
             self.assertIn(trozo, texto)
         self.assertNotIn("OTRA", texto)                      # la de TTF no se calcula
+        # Excel como el de electricidad (el detalle, en tests/test_excel_gas.py)
         wb = openpyxl.load_workbook(io.BytesIO(informes.excel(e, res, "REF")))
-        self.assertEqual(wb.sheetnames[:5], ["Resumen", "Suministros", "Contrato actual",
-                                             "Precios ofertas", "Coste por suministro"])
-        # una hoja por oferta
-        r = res["ofertas"][0]
-        nombres = [x for x in wb.sheetnames if x not in ("Resumen", "Suministros",
-                                                         "Contrato actual", "Precios ofertas",
-                                                         "Coste por suministro",
-                                                         "Coste mensual", "Parámetros")]
-        self.assertEqual(len(nombres), 3)
-        o = r["objeto"]                         # comercializadora (corto), modalidad y duración
-        self.assertEqual(nombres[0], informes.nombre_informe(o).replace(" · ", " "))
-        # en cada hoja de oferta, la suma de los suministros es el coste del año 1
-        ws = wb[nombres[0]]
-        total_col = [c.value for c in ws[4]].index("Total año 1 (€)") + 1
-        suma = sum(ws.cell(f, total_col).value for f in range(5, 5 + len(e.suministros)))
-        self.assertAlmostEqual(suma, r["total"], places=4)
+        self.assertEqual(wb.sheetnames[:5], ["Resumen", "Gráfica", "Info suministro",
+                                             "Parámetros utilizados", "Contrato actual"])
+        o = res["ofertas"][0]["objeto"]         # comercializadora (corto), modalidad y duración
+        self.assertEqual(wb.sheetnames[5], informes.nombre_informe(o).replace(" · ", " "))
+        self.assertEqual(len(wb.sheetnames), 5 + len(res["ofertas"]))
 
     def test_sin_ofertas(self):
         from analisis_gas import informes

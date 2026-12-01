@@ -245,10 +245,20 @@ pago. La factura y la curva no salen del PC.
     cabe): relación de suministros y consumo mensual; resumen (fijas e indexadas con contrato
     actual y mejor oferta, precio de MIBGAS estimado por trimestre y notas); evolución del coste
     mensual; y condiciones solas en la última hoja. Ofertas nombradas como en electricidad
-    («Nombre · N meses» y entre paréntesis cómo van los peajes y si hay coberturas). Excel de
-    resultados en valores (Resumen, Suministros, Contrato actual con su ficha, Precios ofertas,
-    Coste por suministro, una hoja por oferta con su nombre, Coste mensual con gráfica y
-    Parámetros). Nombres de las ofertas: ver «Nombres de las ofertas» más abajo. `correo.py`:
+    («Nombre · N meses» y entre paréntesis cómo van los peajes y si hay coberturas). El Excel
+    (`informe_excel.py`) tiene las hojas, colores y estilo del de electricidad, con **fórmulas
+    vivas**: Resumen (formato «Informe», cuadro de MIBGAS por trimestre y notas), Gráfica, Info
+    suministro, Parámetros utilizados (IEH, cuota GTS y tasa CNMC y peajes por año de gas, tarifa
+    y modo, MIBGAS por mes), Contrato actual (y uno por cada otra fecha de inicio de oferta) y una
+    hoja por oferta (condiciones, coberturas, precios por grupo y año, resultado, total de la
+    cartera, total por tarifa y cálculo de cada suministro). Cada fila es un **tramo**: mes
+    natural partido por las ventanas de 12 meses y el final del contrato, como el motor; un
+    suministro sin precio en la oferta suma el contrato actual en esas fechas. Recalculado con
+    Excel da lo mismo que el motor al céntimo (`tests/test_excel_gas.py`, con Excel solo en
+    local); el coste mensual de la gráfica (`resultados.coste_mensual`) va por días en las ofertas
+    que empiezan a mitad de mes. Sin casilla «Incluir el alquiler» (como electricidad: alquiler 0
+    en el suministro; los análisis guardados con «No» se leen así). Nombres de las ofertas: ver
+    «Nombres de las ofertas» más abajo. `correo.py`:
     borrador del correo como el de electricidad (contrato actual, resultados por Fijo/Indexado
     y 12 / más de 12 meses, conclusiones, recomendación y notas). La fórmula de la ficha
     (`ayudas.formula_latex`) usa símbolos cortos (E, TV, O, Q, TF…) explicados en la leyenda.
