@@ -125,8 +125,22 @@ def nombre_actual(e: mo.EstudioGas) -> str:
     a = e.actual
     if a is None:
         return ""
-    return ip.nombre_corto(a.comercializadora, "") + \
+    return corto(a.comercializadora) + \
         ("" if a.modalidad_efectiva() == mo.FIJO else " index.")
+
+
+def corto(comercializadora: str) -> str:
+    """Nombre corto de la comercializadora (lista de analisis_ofertas.comercializadoras)."""
+    from analisis_ofertas.comercializadoras import corto as _corto
+    return _corto(comercializadora)
+
+
+def nombre_informe(o) -> str:
+    """Nombre de la oferta en el PDF y el Excel: nombre corto de la comercializadora y modalidad
+    («REPSOL · Indexado»); la duración la añade la cabecera. Sin comercializadora: el nombre
+    escrito en la oferta."""
+    base = corto(o.comercializadora) or (o.nombre or "").strip() or "Oferta"
+    return f"{base} · {'Fijo' if o.modalidad_efectiva() == mo.FIJO else 'Indexado'}"
 
 
 def filas_informe(res: dict) -> list:
@@ -138,7 +152,7 @@ def filas_informe(res: dict) -> list:
     for f in rs.comparativa(res):
         o = f["objeto"]
         salida.append({
-            "clave": f["n"], "nombre": o.nombre, "comercializadora": o.comercializadora,
+            "clave": f["n"], "nombre": nombre_informe(o), "comercializadora": o.comercializadora,
             "tipo": "Fijo" if f["tipo"] == "Fija" else "Indexado", "duracion": f["duracion"],
             "ronda": f["ronda"], "ssaa": o.resumen_peajes(), "cierres": "",
             "anio1": f["anio1"], "anio1_eur_mwh": f["eur_mwh"],
@@ -245,7 +259,7 @@ def _resumen(e: mo.EstudioGas, res: dict, ref: str, ancho: float, n_cols: int,
 def datos_grafica(e: mo.EstudioGas, ofertas: list = None) -> dict:
     """coste_mensual en el formato de informe_pdf.grafica_coste_mensual (las series con el
     nombre de la oferta y su duración, como en electricidad)."""
-    cm = rs.coste_mensual(e, ofertas)
+    cm = rs.coste_mensual(e, ofertas, nombre_informe)
     return {"meses": [(a, m) for a, m, _ in cm["meses"]], "series": cm["series"]}
 
 
@@ -541,7 +555,8 @@ def excel(e: mo.EstudioGas, res: dict, ref: str = "", tecnico: dict = None,
     usados = {w.title.lower() for w in wb.worksheets} | {"coste mensual", "parámetros"}
     for f, r in zip(filas, res["ofertas"]):
         o = f["objeto"]
-        ws = _hoja(wb, _nombre_hoja(o.nombre or o.comercializadora or "Oferta", usados),
+        ws = _hoja(wb, _nombre_hoja(f"{nombre_informe(o).replace(' · ', ' ')} {o.duracion_meses}m",
+                                    usados),
                    nombre_de[f["n"]], e, ref)
         cab = ["Suministro", "Ofertado", "Consumo (kWh)"] + [t for _, t in rs.CONCEPTOS] + \
             ["Total año 1 (€)", "€/MWh"]
@@ -567,7 +582,7 @@ def excel(e: mo.EstudioGas, res: dict, ref: str = "", tecnico: dict = None,
 
     # ---- Coste mensual
     ws = _hoja(wb, "Coste mensual", "Coste mensual de la cartera (€, sin IVA)", e, ref)
-    cm = rs.coste_mensual(e, grafica)
+    cm = rs.coste_mensual(e, grafica, nombre_informe)
     cab = ["Mes"] + [s["nombre"] for s in cm["series"]]
     _tabla(ws, 4, cab, [[f"{MESES[m - 1]}-{a % 100:02d}"] + [s["valores"][i] for s in cm["series"]]
                         for i, (a, m, _) in enumerate(cm["meses"])],

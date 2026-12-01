@@ -78,3 +78,83 @@ def opciones(actual: str = "") -> list:
     también esa."""
     extra = [actual] if actual and actual not in COMERCIALIZADORAS else []
     return [""] + extra + COMERCIALIZADORAS
+
+
+# Nombre corto de cada comercializadora para los informes (cabeceras del PDF y del Excel, que
+# tienen poco sitio). Pendiente de que GE&PE lo revise: para cambiar uno, cambiarlo aquí.
+CORTOS = {
+    "ACCIONA GREEN ENERGY DEVELOPMENTS SL": "ACCIONA",
+    "ALDRO ENERGÍA Y SOLUCIONES, S.L.U.": "ALDRO",
+    "ARACAN": "ARACAN",
+    "AUDAX ENERGÍA, S.A.": "AUDAX",
+    "AUDAX RENOVABLES, S.A.": "AUDAX",
+    "AURA ENERGÍA, S.L.": "AURA",
+    "AXPO IBERIA S.L.": "AXPO",
+    "BASER COMERCIALIZADORA DE REFERENCIA, S.A.": "BASER",
+    "BON PREU, SAU": "BON PREU",
+    "CATENERGÍA, S.L.U.": "CATENERGÍA",
+    "CEPSA GAS Y ELECTRICIDAD, S.A.U.": "CEPSA",
+    "CHC ENERGIA": "CHC",
+    "CIDE HCENERGÍA S.A.U.": "CIDE",
+    "COMERCIALIZADORA ELECTRICA DE CÁDIZ, S.A.U.": "ELÉCTRICA DE CÁDIZ",
+    "COMERCIALIZADORA REGULADA GAS & POWER, S.A.": "GAS & POWER",
+    "COX ENERGÍA COMERCIALIZADORA ESPAÑA, S.L.U.": "COX",
+    "CURENERGÍA COMERCIALIZADOR DE ÚLTIMO RECURSO, S.A.U.": "CURENERGÍA",
+    "DISA ENERGY S.L.U.": "DISA",
+    "EDP CLIENTES SAU": "EDP",
+    "ELECTRICIDAD ELEIA S.L.": "ELEIA",
+    "ENDESA ENERGÍA, S.A.U.": "ENDESA",
+    "ENERGYASSET COMERCIALIZADORA DE ENERGÍA S.L.": "ENERGYASSET",
+    "ENERGÍA CEUTA XXI COMERCIALIZADORA DE REFERENCIA, S.A.": "ENERGÍA CEUTA XXI",
+    "ENERGÍA XXI COMERCIALIZADORA DE REFERENCIA, S.L.U.": "ENERGÍA XXI",
+    "ENEX SOCIAL ENERGY, S.L.": "ENEX",
+    "ENI PLENITUDE IBERIA, S.L.": "PLENITUDE",
+    "ENÉRGYA VM GESTIÓN DE ENERGÍA, S.L.U.": "ENÉRGYA VM",
+    "FACTOR ENERGÍA, S.A.": "FACTOR ENERGÍA",
+    "FENIE ENERGÍA, S.A.": "FENIE",
+    "FERROVIAL": "FERROVIAL",
+    "FOENER ENERGÍA, S.L.": "FOENER",
+    "FORTIA ENERGIA, S.L.": "FORTIA",
+    "GALP ENERGÍA ESPAÑA, S.A.U.": "GALP",
+    "GANA ENERGÍA": "GANA ENERGÍA",
+    "GAS NATURAL COMERCIALIZADORA, S.A. (NATURGY)": "NATURGY",
+    "GESTERNOVA, S.A.": "GESTERNOVA",
+    "GREENING SMART ENERGY, S.L.": "GREENING",
+    "HIDROCARBUROS ALHAURIN S.L.": "H. ALHAURÍN",
+    "HOLALUZ-CLIDOM, S.A.": "HOLALUZ",
+    "IBERDROLA CLIENTES, S.A.U.": "IBERDROLA",
+    "INTELIGENCIA PARA EL AHORRO ENERGÉTICO S.L.": "IAE",
+    "LIQUID NATURAL GAZ SL. (HAM)": "HAM",
+    "LOGOS ENERGIA": "LOGOS",
+    "LUZIA ENERGÍA, S.L.": "LUZIA",
+    "METHANE LOGISTICS, S.L.": "METHANE LOGISTICS",
+    "NATURGY CLIENTES EMPRESAS, S.A.U.": "NATURGY",
+    "NATURGY CLIENTES, S.A.U": "NATURGY",
+    "NATURGY IBERIA, S.A.": "NATURGY",
+    "NEXUS ENERGÍA": "NEXUS",
+    "OCTOPUS ENERGY ESPAÑA, S.L.U.": "OCTOPUS",
+    "REPSOL COMERCIALIZADORA DE ELECTRICIDAD Y GAS, S.L.U.": "REPSOL",
+    "RÉGSITI COMERCIALIZADORA REGULADA, S.L.U.": "RÉGSITI",
+    "SOM ENERGIA, SCCL": "SOM ENERGIA",
+    "SUCA, S.C.A.": "SUCA",
+    "TERAMELCOR, S.L.": "TERAMELCOR",
+    "TOTAL ENERGIES": "TOTAL",
+    "UNIELECTRICA ENERGIA, S.A.": "UNIELÉCTRICA",
+}
+
+
+def corto(nombre: str) -> str:
+    """Nombre corto de la comercializadora para los informes. Una que no esté en la lista (p.
+    ej. escrita a mano en un análisis antiguo): entera si es corta (hasta 18 letras) y, si no,
+    su primera palabra sin comas, en mayúsculas."""
+    nombre = (nombre or "").strip()
+    if nombre in CORTOS:
+        return CORTOS[nombre]
+    clave = _orden(nombre)
+    for largo, c in CORTOS.items():
+        if _orden(largo) == clave:
+            return c
+    if len(nombre) <= 18:
+        return nombre
+    base = nombre.split(" ")[0].replace(",", "").upper() if nombre else ""
+    return "TOTAL" if base == "TOTALENERGIES" else base

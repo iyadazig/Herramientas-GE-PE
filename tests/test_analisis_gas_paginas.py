@@ -70,8 +70,9 @@ class Tablas(unittest.TestCase):
         from analisis_gas import ayudas
         energia, coste, leyenda = ayudas.formula_latex(o)
         self.assertIn("MIBGAS", energia)
-        self.assertIn("Cuota GTS", coste)
-        self.assertNotIn("Peaje variable", coste)                   # incluido en el precio
+        self.assertIn("GTS", coste)
+        self.assertNotIn("TV", coste)                               # incluido en el precio
+        self.assertLess(len(coste), 200)                            # cabe en el recuadro
 
     def test_contrato_actual_como_ficha(self):
         e = self.e
@@ -186,14 +187,16 @@ class Informes(unittest.TestCase):
         wb = openpyxl.load_workbook(io.BytesIO(informes.excel(e, res, "REF")))
         self.assertEqual(wb.sheetnames[:5], ["Resumen", "Suministros", "Contrato actual",
                                              "Precios ofertas", "Coste por suministro"])
-        # una hoja por oferta, con su nombre (como electricidad)
+        # una hoja por oferta
         r = res["ofertas"][0]
         nombres = [x for x in wb.sheetnames if x not in ("Resumen", "Suministros",
                                                          "Contrato actual", "Precios ofertas",
                                                          "Coste por suministro",
                                                          "Coste mensual", "Parámetros")]
         self.assertEqual(len(nombres), 3)
-        self.assertEqual(nombres[0], r["objeto"].nombre[:31])
+        o = r["objeto"]                         # comercializadora (corto), modalidad y duración
+        self.assertEqual(nombres[0], f"{informes.nombre_informe(o).replace(' · ', ' ')} "
+                                     f"{o.duracion_meses}m")
         # en cada hoja de oferta, la suma de los suministros es el coste del año 1
         ws = wb[nombres[0]]
         total_col = [c.value for c in ws[4]].index("Total año 1 (€)") + 1

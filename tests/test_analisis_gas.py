@@ -164,6 +164,31 @@ class ModeloYResultados(unittest.TestCase):
         self.assertIn("PISCINA: falta el precio del contrato actual", avisos)
         self.assertIn("24 meses, que no es ninguna", avisos)
 
+    def test_nombres_de_informe(self):
+        from analisis_gas import informes as inf
+        from analisis_ofertas import comercializadoras as coms
+        self.assertEqual(set(coms.CORTOS), set(coms.COMERCIALIZADORAS))   # todas con nombre corto
+        self.assertEqual(coms.corto("REPSOL COMERCIALIZADORA DE ELECTRICIDAD Y GAS, S.L.U."),
+                         "REPSOL")
+        self.assertEqual(coms.corto("Comercializadora Nueva, SL"), "COMERCIALIZADORA")
+        o = copy.deepcopy(self.e.ofertas[1])
+        o.comercializadora = "NATURGY IBERIA, S.A."
+        self.assertEqual(inf.nombre_informe(o), "NATURGY · Indexado")
+        f = next(x for x in inf.filas_informe(self.res) if x["clave"] == next(
+            r["n"] for r in self.res["ofertas"] if r["objeto"] is self.e.ofertas[1]))
+        self.assertRegex(inf.cabecera(f), r"^[A-Z]+ · Indexado · 18 meses \(")
+
+    def test_correo(self):
+        from analisis_gas import correo
+        b = correo.borrador(self.e, self.res, "REF-1")
+        self.assertIn("gas natural", b["asunto"])
+        self.assertIn("REF-1", b["asunto"])
+        for trozo in ("1. CONTRATO ACTUAL", "RESULTADOS", "Precio fijo – 12 meses",
+                      "Indexado – más de 12 meses", "CONCLUSIONES", "RECOMENDACIÓN", "MIBGAS"):
+            self.assertIn(trozo, b["texto"])
+        self.assertIn("<table", b["html"])
+        self.assertNotIn("TTF", b["texto"])                     # la de TTF no se calcula
+
     def test_resumen(self):
         r = sv.resumen(self.e, self.res)
         self.assertEqual((r["producto"], r["ofertas"], r["ronda"], r["id_solicitud"]),

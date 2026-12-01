@@ -246,8 +246,15 @@ pago. La factura y la curva no salen del PC.
     («Nombre · N meses» y entre paréntesis cómo van los peajes y si hay coberturas). Excel de
     resultados en valores (Resumen, Suministros, Contrato actual con su ficha, Precios ofertas,
     Coste por suministro, una hoja por oferta con su nombre, Coste mensual con gráfica y
-    Parámetros). Se preparan en
-    «8. Guardar» y se guardan con el análisis. `parametros.py`: tablas de «Parámetros utilizados»
+    Parámetros). En el PDF, el Excel y la gráfica cada oferta se nombra con el **nombre corto
+    de la comercializadora + modalidad (Fijo/Indexado) + duración** (`informes.nombre_informe`;
+    nombres cortos en `analisis_ofertas.comercializadoras.CORTOS`, revisables); «Nombre de la
+    oferta» (lo primero de la ficha, como electricidad) es solo para la app. `correo.py`:
+    borrador del correo como el de electricidad (contrato actual, resultados por Fijo/Indexado
+    y 12 / más de 12 meses, conclusiones, recomendación y notas). La fórmula de la ficha
+    (`ayudas.formula_latex`) usa símbolos cortos (E, TV, O, Q, TF…) explicados en la leyenda.
+    Informes y correo se preparan en
+    «8. Guardar»; PDF y Excel se guardan con el análisis. `parametros.py`: tablas de «Parámetros utilizados»
     sin Streamlit. Las variaciones del motor son fracciones: en pantalla, `paginas.pct`.
   - Comprobado con la plantilla Excel: `python -m herramientas.comparar_plantilla_gas ESTUDIO.xlsx`
     lee un estudio de la plantilla (con `importar_plantilla` de `..\Plantilla_estudios_gas`), lo

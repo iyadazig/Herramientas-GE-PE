@@ -94,7 +94,7 @@ def detalle_mensual(e: mo.EstudioGas, nombre_suministro: str, oferta: mo.OfertaG
     return filas
 
 
-def coste_mensual(e: mo.EstudioGas, elegidas: list = None) -> dict:
+def coste_mensual(e: mo.EstudioGas, elegidas: list = None, nombre=None) -> dict:
     """Coste mensual de la cartera (sin IVA) del contrato actual y de las ofertas elegidas
     (OfertaGas; por defecto todas las calculables) durante su duración, para las gráficas.
     {"meses": [(año, mes, desde)], "series": [{"nombre", "actual", "valores"}]}."""
@@ -131,7 +131,8 @@ def coste_mensual(e: mo.EstudioGas, elegidas: list = None) -> dict:
             if s.nombre in o.puntos_excluidos or pr is None or not pr.definido():
                 return s.contrato_actual, False
             return pr, True
-        series.append({"nombre": f"{o.nombre} · {o.duracion_meses} M", "actual": False,
+        series.append({"nombre": f"{nombre(o) if nombre else o.nombre} · {o.duracion_meses} M",
+                       "actual": False,
                        "valores": serie(precio_de, o.fecha_inicio or ini,
                                         int(o.duracion_meses or 12), o.cobertura)})
     return {"meses": [(m.year, m.month, m) for m in meses], "series": series}

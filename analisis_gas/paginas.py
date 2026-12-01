@@ -551,6 +551,11 @@ def _ficha(e: mo.EstudioGas, o: mo.OfertaGas, k: str):
     pestanas = ["Configuración", "Precios"] + ([] if actual else ["Suministros incluidos"]) + \
         (["Coberturas"] if not actual and o.modalidad_efectiva() == mo.INDEXADO else []) + \
         ["Condiciones"]
+    if not actual:                                  # primero el nombre, como electricidad
+        o.nombre_propio = ap._txt(st, "Nombre de la oferta", o.nombre_propio, k + "nom",
+                                  help="Cómo se llama en el análisis. En el PDF y el Excel sale "
+                                       "con el nombre corto de la comercializadora, la modalidad "
+                                       "y la duración.")
     tabs = dict(zip(pestanas, st.tabs(pestanas)))
     with tabs["Configuración"]:
         c1, c2, c3 = st.columns(3)
@@ -559,14 +564,9 @@ def _ficha(e: mo.EstudioGas, o: mo.OfertaGas, k: str):
                                      format_func=lambda c: c or "— Elige —",
                                      help="Escribe para buscar en la lista.")
         ap._gestor(o, c2, c3, k)
-        c1, c2, c3, c4 = st.columns([2, 1, 1, 1])
-        if not actual:
-            o.nombre_propio = ap._txt(c1, "Nombre de la oferta", o.nombre_propio, k + "nom",
-                                      help="Cómo se llama en el análisis, el PDF y el Excel "
-                                           "(se le añade la duración).")
-        o.producto = ap._txt(c1 if actual else c2, "Producto / descripción", o.producto,
-                             k + "prod")
-        modalidad = ap._sel(c2 if actual else c3, "Modalidad", mo.MODALIDADES,
+        c1, c2, c4 = st.columns([2, 1, 1])
+        o.producto = ap._txt(c1, "Producto / descripción", o.producto, k + "prod")
+        modalidad = ap._sel(c2, "Modalidad", mo.MODALIDADES,
                             o.modalidad_efectiva(), k + "mod",
                             help="Fijo: precio fijo de cada año. Indexado MIBGAS: coeficiente × "
                                  "MIBGAS + spread, con coberturas si las tiene.")
@@ -747,7 +747,8 @@ def _resultados(e: mo.EstudioGas, res: dict) -> list:
     elegidas = _ofertas_grafica(res)
     if elegidas:
         import graficos
-        cm = rs.coste_mensual(e, elegidas)
+        from analisis_gas.informes import nombre_informe
+        cm = rs.coste_mensual(e, elegidas, nombre_informe)          # la misma del PDF
         graf = graficos.grafico_coste_mensual([d for _, _, d in cm["meses"]], cm["series"])
         if graf is not None:
             st.altair_chart(graf, use_container_width=True)
@@ -807,27 +808,40 @@ def _nombre_fichero(e: mo.EstudioGas, ref: str) -> str:
 
 
 def _informes(e: mo.EstudioGas, res: dict, ref: str):
-    """Informe PDF para el cliente y Excel de resultados (se guardan con el análisis)."""
-    from analisis_gas import informes
+    """Informe PDF para el cliente, Excel de resultados (se guardan con el análisis) y borrador
+    del correo, como electricidad."""
+    from analisis_gas import correo, informes
     from analisis_ofertas import informe_pdf
     grafica = st.session_state.get("ag_grafica")
     if grafica is None:
         grafica = [r["objeto"] for r in res["ofertas"]]
-    if st.button("Preparar informes (Excel y PDF)", disabled=not res["ofertas"],
+    st.markdown("#### Informes y correo")
+    if st.button("Preparar informes (Excel y PDF) y borrador del correo",
+                 disabled=not res["ofertas"],
                  key="ag_preparar_inf"):
         with st.spinner("Generando…"):
             tecnico = informe_pdf.tecnico_de(ap._usuario())
             st.session_state.ag_excel = informes.excel(e, res, ref, tecnico, grafica)
             st.session_state.ag_pdf = informes.pdf(e, res, ref, tecnico, grafica)
+            st.session_state.ag_correo = correo.borrador(e, res, ref)
     if st.session_state.get("ag_excel"):
         nombre = _nombre_fichero(e, ref)
-        c1, c2 = st.columns(2)
+        c1, c2, c3 = st.columns(3)
         estilo.boton_descarga(MODULO, c1, "Informe PDF", st.session_state.ag_pdf,
                               f"estudio_gas_{nombre}.pdf", "application/pdf", type="primary",
                               key="ag_desc_pdf")
         estilo.boton_descarga(MODULO, c2, "Excel de resultados", st.session_state.ag_excel,
                               f"estudio_gas_{nombre}.xlsx", XLSX, key="ag_desc_xlsx")
-        st.caption("Se guardan con el análisis. Si cambias algo, vuelve a prepararlos.")
+        b = st.session_state.get("ag_correo")
+        if b:
+            estilo.boton_descarga(MODULO, c3, "Correo (HTML)", b["html"].encode("utf-8"),
+                                  f"correo_gas_{nombre}.html", "text/html", key="ag_desc_correo")
+        st.caption("El PDF y el Excel se guardan con el análisis. Si cambias algo, vuelve a "
+                   "prepararlos.")
+        if b:
+            st.text_input("Asunto", b["asunto"], key="ag_asunto")
+            st.text_area("Borrador del correo (edítalo antes de enviarlo)", b["texto"],
+                         height=360, key="ag_texto_correo")
 
 
 def _guardar(e: mo.EstudioGas, res: dict, filas: list):
